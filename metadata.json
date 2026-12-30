@@ -1,1 +1,7 @@
+{
+  "name": "AZKO Supply Chain — SLA & OTIF",
+  "description": "Dashboard pemantauan SLA, On Time, In Full, dan OTIF pengiriman AZKO Supply Chain dengan pembacaan header otomatis dari Google Sheets SLA&OTIF dan ekspor Excel.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
 
