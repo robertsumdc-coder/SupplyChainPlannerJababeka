@@ -1,1 +1,3227 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard Supply Chain DC Jababeka — AZKO</title>
+  <meta name="description" content="Dashboard pemantauan Demand Order Masuk, Demand Order Keluar, Plan Kirim & Armada, serta SLA & OTIF DC Jababeka." />
+  <meta property="og:title" content="Dashboard Supply Chain DC Jababeka" />
+  <meta property="og:description" content="Pemantauan real-time operasi Supply Chain DC Jababeka langsung dari Google Sheets." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- CDN Libraries: Chart.js, PapaParse, SheetJS -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+  <style>
+    :root {
+      --bg-app: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --bg-input: #ffffff;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --text-soft: #94a3b8;
+      --sidebar-bg: #0f1d3a;
+      --sidebar-hover: #1a2d54;
+      --sidebar-active: #2563eb;
+      --sidebar-text: #cbd5e1;
+      --accent-blue: #2563eb;
+      --accent-blue-soft: #eff6ff;
+      --accent-orange: #f97316;
+      --accent-orange-soft: #fff7ed;
+      --ok: #059669;
+      --ok-soft: #ecfdf5;
+      --warn: #d97706;
+      --warn-soft: #fffbeb;
+      --bad: #dc2626;
+      --bad-soft: #fef2f2;
+      --azko-red: #e11d2a;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      --grid-line: rgba(148, 163, 184, 0.22);
+    }
+
+    html.dark {
+      --bg-app: #0b1120;
+      --bg-card: #111827;
+      --bg-subtle: #172033;
+      --bg-input: #0f172a;
+      --border: #1f2937;
+      --border-strong: #334155;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-soft: #64748b;
+      --sidebar-bg: #080f1f;
+      --sidebar-hover: #13203b;
+      --sidebar-active: #2563eb;
+      --sidebar-text: #cbd5e1;
+      --accent-blue: #3b82f6;
+      --accent-blue-soft: rgba(59, 130, 246, 0.14);
+      --accent-orange: #fb923c;
+      --accent-orange-soft: rgba(251, 146, 60, 0.14);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --bad: #ef4444;
+      --bad-soft: rgba(239, 68, 68, 0.14);
+      --shadow-sm: none;
+      --grid-line: rgba(148, 163, 184, 0.14);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; height: 100%; font-family: var(--font-sans); background: var(--bg-app); color: var(--text-main); -webkit-font-smoothing: antialiased; }
+    button, input, select { font-family: inherit; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .num { font-variant-numeric: tabular-nums; text-align: right; }
+
+    /* ========== AZKO GLOWING ENTRANCE SPLASH ========== */
+    #azko-splash {
+      position: fixed; inset: 0; z-index: 100;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 44%, #1c243c 0%, #0b1224 48%, #050811 100%);
+      padding: 28px;
+      text-align: center;
+      overflow: hidden;
+      transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1), transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #azko-splash.entering {
+      opacity: 0;
+      transform: scale(1.04);
+      pointer-events: none;
+    }
+    #azko-splash.gone { display: none; }
+    .splash-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      object-fit: cover; opacity: 0.22; filter: saturate(0.7);
+      pointer-events: none;
+    }
+    .splash-scrim {
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at 50% 45%, rgba(230, 46, 0, 0.14) 0%, rgba(7, 13, 28, 0.84) 55%, rgba(5, 8, 17, 0.96) 100%);
+      pointer-events: none;
+    }
+    .splash-inner {
+      position: relative; z-index: 2;
+      display: flex; flex-direction: column; align-items: center;
+      max-width: 680px; width: 100%;
+    }
+    .azko-glow-halo {
+      position: absolute; top: 50%; left: 50%;
+      width: min(560px, 95vw); height: 220px;
+      transform: translate(-50%, -62%);
+      background: radial-gradient(ellipse at center, rgba(255, 78, 28, 0.58) 0%, rgba(230, 46, 0, 0.28) 38%, transparent 72%);
+      filter: blur(28px);
+      animation: azkoHalo 2.6s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+    .azko-logo-stage {
+      position: relative;
+      width: min(440px, 78vw);
+      aspect-ratio: 745 / 231;
+      margin-bottom: 30px;
+      filter: drop-shadow(0 0 18px rgba(255, 75, 25, 0.72)) drop-shadow(0 0 42px rgba(230, 46, 0, 0.45));
+      animation: azkoGlow 2.4s ease-in-out infinite alternate;
+    }
+    .azko-logo-stage img {
+      display: block; width: 100%; height: 100%; object-fit: contain;
+      filter: brightness(1.1) contrast(1.04);
+    }
+    .azko-shine-mask {
+      position: absolute; inset: 0;
+      -webkit-mask-image: url('/assets/aistudio/image_45d48c99.png');
+      mask-image: url('/assets/aistudio/image_45d48c99.png');
+      -webkit-mask-size: contain;
+      mask-size: contain;
+      -webkit-mask-repeat: no-repeat;
+      mask-repeat: no-repeat;
+      -webkit-mask-position: center;
+      mask-position: center;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    .azko-shine-mask::before {
+      content: '';
+      position: absolute; top: -30%; bottom: -30%; left: -45%; width: 38%;
+      background: linear-gradient(
+        112deg,
+        rgba(255,255,255,0) 0%,
+        rgba(255,248,225,0.22) 32%,
+        rgba(255,255,255,0.95) 50%,
+        rgba(255,220,180,0.35) 68%,
+        rgba(255,255,255,0) 100%
+      );
+      transform: skewX(-20deg);
+      animation: azkoShine 2.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    #azko-splash.entering .azko-logo-stage {
+      filter: drop-shadow(0 0 36px rgba(255, 110, 50, 1)) drop-shadow(0 0 78px rgba(230, 46, 0, 0.85));
+      transform: scale(1.05);
+      transition: transform 0.45s ease, filter 0.45s ease;
+    }
+    @keyframes azkoGlow {
+      0% {
+        filter: drop-shadow(0 0 12px rgba(255, 70, 20, 0.55)) drop-shadow(0 0 28px rgba(230, 46, 0, 0.35));
+      }
+      100% {
+        filter: drop-shadow(0 0 26px rgba(255, 105, 45, 0.92)) drop-shadow(0 0 58px rgba(230, 46, 0, 0.65));
+      }
+    }
+    @keyframes azkoHalo {
+      0% { opacity: 0.55; transform: translate(-50%, -62%) scale(0.95); }
+      100% { opacity: 1; transform: translate(-50%, -62%) scale(1.08); }
+    }
+    @keyframes azkoShine {
+      0% { left: -55%; }
+      65%, 100% { left: 135%; }
+    }
+    .splash-title {
+      margin: 0 0 30px;
+      font-size: clamp(20px, 2.6vw, 30px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+      color: #f8fafc;
+      text-wrap: balance;
+    }
+    .btn-enter {
+      display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+      padding: 13px 32px; border: 1px solid rgba(255, 110, 60, 0.45); border-radius: 10px;
+      background: linear-gradient(135deg, #e62e00 0%, #c82200 100%);
+      color: #ffffff; font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 10px 28px rgba(230, 46, 0, 0.38);
+      transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .btn-enter:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.08);
+      box-shadow: 0 14px 36px rgba(230, 46, 0, 0.52);
+    }
+    .btn-enter:active { transform: translateY(0); }
+    @media (prefers-reduced-motion: reduce) {
+      .azko-glow-halo, .azko-logo-stage, .azko-shine-mask::before { animation: none; }
+    }
+
+    /* ========== APP SHELL ========== */
+    #app-shell { display: block; min-height: 100vh; }
+    .sidebar {
+      position: fixed; top: 0; left: 0; bottom: 0; width: 252px; z-index: 40;
+      background: var(--sidebar-bg); color: var(--sidebar-text);
+      display: flex; flex-direction: column; justify-content: space-between;
+      border-right: 1px solid rgba(255,255,255,0.06);
+      transition: transform .2s ease;
+    }
+    .sidebar-brand {
+      height: 64px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .azko-mini { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .azko-sidebar-img {
+      height: 24px; width: auto; display: block;
+      filter: brightness(1.08) drop-shadow(0 0 8px rgba(230, 46, 0, 0.35));
+    }
+    .azko-mini-sub { font-size: 10px; color: #94a3b8; font-weight: 500; letter-spacing: 0.02em; }
+    .nav-list { padding: 14px 10px; display: flex; flex-direction: column; gap: 4px; flex: 1; overflow-y: auto; }
+    .nav-btn {
+      width: 100%; display: flex; align-items: center; gap: 11px; padding: 10px 12px;
+      border: none; border-radius: 8px; background: transparent; color: var(--sidebar-text);
+      font-size: 13px; font-weight: 500; text-align: left; cursor: pointer;
+      transition: background .15s, color .15s; white-space: nowrap;
+    }
+    .nav-btn:hover { background: var(--sidebar-hover); color: #fff; }
+    .nav-btn.active { background: var(--sidebar-active); color: #fff; font-weight: 600; }
+    .nav-btn svg { width: 17px; height: 17px; flex-shrink: 0; opacity: 0.9; }
+    .nav-section-label { font-size: 10px; font-weight: 600; color: #64748b; padding: 10px 12px 4px; letter-spacing: 0.04em; text-transform: uppercase; }
+    .sidebar-foot { padding: 14px; border-top: 1px solid rgba(255,255,255,0.08); }
+    .user-chip { margin-bottom: 10px; }
+    .user-chip .uname { font-size: 12.5px; font-weight: 600; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .user-chip .uemail { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .btn-sidebar-out {
+      width: 100%; padding: 8px 10px; border-radius: 7px; border: 1px solid rgba(255,255,255,0.16);
+      background: transparent; color: #e2e8f0; font-size: 12px; font-weight: 500; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-sidebar-out:hover { background: rgba(239,68,68,0.18); border-color: rgba(239,68,68,0.45); color: #fff; }
+
+    .main-wrap { margin-left: 252px; min-height: 100vh; display: flex; flex-direction: column; }
+    .topbar {
+      position: sticky; top: 0; z-index: 30; height: 64px;
+      background: var(--bg-card); border-bottom: 1px solid var(--border);
+      padding: 0 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .topbar-title { font-size: 15px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .topbar-sub { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+    .topbar-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+    .btn-mobile-menu { display: none; border: 1px solid var(--border); background: var(--bg-card); color: var(--text-main); padding: 7px; border-radius: 8px; cursor: pointer; }
+    .update-stamp { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+    .btn-icon {
+      display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; border-radius: 8px;
+      border: 1px solid var(--border-strong); background: var(--bg-card); color: var(--text-main);
+      font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .15s, border-color .15s;
+    }
+    .btn-icon:hover { background: var(--bg-subtle); }
+    .btn-icon.primary { background: var(--accent-blue); border-color: var(--accent-blue); color: #fff; }
+    .btn-icon.primary:hover { filter: brightness(0.95); }
+    .btn-icon.success { background: var(--ok); border-color: var(--ok); color: #fff; }
+    .btn-icon.success:hover { filter: brightness(0.95); }
+    .btn-icon:disabled { opacity: 0.55; cursor: not-allowed; }
+    .spin { animation: spin .9s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .content { padding: 20px 24px 40px; max-width: 1520px; width: 100%; margin: 0 auto; flex: 1; }
+
+    /* ========== GLOBAL FILTER BAR ========== */
+    .filter-bar {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; margin-bottom: 18px; box-shadow: var(--shadow-sm);
+    }
+    .filter-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; align-items: end;
+    }
+    .f-group label { display: block; font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .f-group input, .f-group select {
+      width: 100%; height: 34px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--border-strong);
+      background: var(--bg-input); color: var(--text-main); font-size: 12px; outline: none;
+    }
+    .f-group input:focus, .f-group select:focus { border-color: var(--accent-blue); }
+    .f-group.hidden { display: none !important; }
+    .filter-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); flex-wrap: wrap; }
+
+    /* ========== PERIOD & SEGMENTED TOGGLES ========== */
+    .seg { display: inline-flex; background: var(--bg-app); border: 1px solid var(--border); border-radius: 8px; padding: 2px; gap: 2px; }
+    .seg button {
+      border: none; background: transparent; color: var(--text-muted); font-size: 12px; font-weight: 600;
+      padding: 5px 11px; border-radius: 6px; cursor: pointer; white-space: nowrap; transition: all .15s;
+    }
+    .seg button.active { background: var(--bg-card); color: var(--text-main); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+
+    /* ========== ERROR & WARNING BANNERS ========== */
+    .banner {
+      border-radius: var(--radius-sm); padding: 12px 15px; margin-bottom: 14px;
+      font-size: 12.5px; line-height: 1.5; border: 1px solid;
+    }
+    .banner.error { background: var(--bad-soft); border-color: rgba(220,38,38,0.35); color: var(--bad); }
+    .banner.warn { background: var(--warn-soft); border-color: rgba(217,119,6,0.35); color: var(--warn); }
+    .banner.info { background: var(--accent-blue-soft); border-color: rgba(37,99,235,0.28); color: var(--accent-blue); }
+    .banner strong { display: block; margin-bottom: 3px; }
+    .banner code { font-family: var(--font-mono); font-size: 11px; word-break: break-all; }
+
+    /* ========== KPI GRID ========== */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .kpi-grid.cols-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .kpi-grid.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .kpi-grid.tight { margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; justify-content: space-between; min-height: 116px;
+      transition: border-color .15s, transform .15s, box-shadow .15s;
+    }
+    .kpi-card.clickable { cursor: pointer; }
+    .kpi-card.clickable:hover { border-color: var(--accent-blue); transform: translateY(-1px); box-shadow: var(--shadow-md); }
+    .kpi-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .kpi-label { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .kpi-state { font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .kpi-state.ok { color: var(--ok); }
+    .kpi-state.bad { color: var(--bad); }
+    .kpi-state.warn { color: var(--warn); }
+    .kpi-state.link { color: var(--accent-blue); }
+    .kpi-val { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 10px 0 4px; color: var(--text-main); font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .kpi-val.ok { color: var(--ok); }
+    .kpi-val.bad { color: var(--bad); }
+    .kpi-val.blue { color: var(--accent-blue); }
+    .kpi-val.orange { color: var(--accent-orange); }
+    .kpi-sub { font-size: 11px; color: var(--text-muted); border-top: 1px solid var(--border); padding-top: 8px; margin-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    tr.clickable-row { cursor: pointer; }
+    tr.clickable-row:hover td { background: var(--accent-blue-soft) !important; }
+
+    /* ========== LC DETAIL MODAL ========== */
+    .lc-modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 90;
+      background: rgba(15, 23, 42, 0.62); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .lc-modal-backdrop.open { display: flex; }
+    .lc-modal {
+      width: min(1160px, 100%); max-height: 88vh;
+      background: var(--bg-card); border: 1px solid var(--border-strong);
+      border-radius: 14px; box-shadow: 0 24px 64px rgba(0,0,0,0.35);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .lc-modal-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    }
+    .lc-modal-title { font-size: 16px; font-weight: 700; color: var(--text-main); margin: 0; }
+    .lc-modal-sub { font-size: 12px; color: var(--text-muted); margin: 3px 0 0; }
+    .lc-modal-close {
+      background: var(--bg-subtle); border: 1px solid var(--border-strong); color: var(--text-main);
+      width: 34px; height: 34px; border-radius: 8px; cursor: pointer; font-size: 18px; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+    }
+    .lc-modal-close:hover { background: var(--accent-blue-soft); color: var(--accent-blue); }
+    .lc-modal-sum {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
+      padding: 12px 20px; background: var(--bg-subtle); border-bottom: 1px solid var(--border);
+    }
+    .lc-sum-item { display: flex; flex-direction: column; gap: 2px; }
+    .lc-sum-label { font-size: 11px; font-weight: 600; color: var(--text-muted); }
+    .lc-sum-val { font-size: 15px; font-weight: 700; font-family: var(--font-mono); color: var(--text-main); }
+    .lc-sum-sub { font-size: 10.5px; color: var(--text-muted); }
+    .lc-modal-tools {
+      padding: 10px 20px; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--border);
+    }
+    .lc-modal-body { padding: 0 20px 18px; overflow: auto; flex: 1; }
+    @media (max-width: 720px) {
+      .lc-modal-sum { grid-template-columns: 1fr 1fr; }
+    }
+
+    /* ========== CHART & SECTION CARDS ========== */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 18px 20px; box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .grid-2 > .card, .grid-3 > .card { margin-bottom: 0; }
+    .card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+    .card-title { font-size: 14.5px; font-weight: 700; color: var(--text-main); margin: 0; }
+    .card-sub { font-size: 11.5px; color: var(--text-muted); margin: 3px 0 0; }
+    .chart-box { position: relative; width: 100%; height: 290px; }
+    .chart-box.tall { height: 330px; }
+    .chart-box.sm { height: 240px; }
+    .empty-msg { padding: 36px 20px; text-align: center; font-size: 12.5px; color: var(--text-muted); border: 1px dashed var(--border-strong); border-radius: 8px; background: var(--bg-subtle); }
+
+    /* ========== FUNNEL ========== */
+    .funnel-row { margin-bottom: 12px; }
+    .funnel-meta { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; }
+    .funnel-meta strong { color: var(--text-main); }
+    .funnel-track { height: 22px; background: var(--bg-app); border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+    .funnel-fill { height: 100%; background: linear-gradient(90deg, #2563eb, #3b82f6); border-radius: 5px; transition: width .35s ease; }
+    .funnel-fill.orange { background: linear-gradient(90deg, #ea580c, #f97316); }
+    .funnel-fill.green { background: linear-gradient(90deg, #059669, #10b981); }
+
+    /* ========== TABLE ========== */
+    .table-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .search-input {
+      height: 34px; width: 240px; max-width: 100%; padding: 0 11px; border-radius: 7px;
+      border: 1px solid var(--border-strong); background: var(--bg-input); color: var(--text-main); font-size: 12px; outline: none;
+    }
+    .search-input:focus { border-color: var(--accent-blue); }
+    .table-wrap { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
+    table.data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    table.data-table th {
+      position: sticky; top: 0; background: var(--bg-subtle); color: var(--text-muted); font-weight: 600;
+      text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border-strong); white-space: nowrap;
+      cursor: pointer; user-select: none;
+    }
+    table.data-table th.num { text-align: right; }
+    table.data-table th:hover { color: var(--text-main); }
+    table.data-table td {
+      padding: 8px 10px; border-bottom: 1px solid var(--border); color: var(--text-main); white-space: nowrap;
+      max-width: 240px; overflow: hidden; text-overflow: ellipsis;
+    }
+    table.data-table tbody tr:hover { background: var(--bg-subtle); }
+    table.data-table td.num { text-align: right; font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    table.data-table td.ok { color: var(--ok); font-weight: 600; }
+    table.data-table td.bad { color: var(--bad); font-weight: 600; }
+    table.data-table td.warn { color: var(--warn); font-weight: 600; }
+    .pager { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); flex-wrap: wrap; gap: 8px; }
+    .pager-btns { display: flex; gap: 6px; }
+
+    /* ========== SKELETON ========== */
+    .skeleton {
+      background: linear-gradient(90deg, var(--border) 25%, var(--bg-subtle) 50%, var(--border) 75%);
+      background-size: 200% 100%; animation: shimmer 1.3s infinite; border-radius: 6px;
+    }
+    @keyframes shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+    .target-input-wrap { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong); background: var(--bg-input); border-radius: 8px; padding: 0 9px; height: 32px; font-size: 12px; font-weight: 600; color: var(--text-muted); }
+    .target-input-wrap input { width: 46px; border: none; background: transparent; color: var(--text-main); text-align: right; font-family: var(--font-mono); font-weight: 700; font-size: 12px; outline: none; }
+
+    .backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 35; }
+    .backdrop.show { display: block; }
+
+    /* ========== RESPONSIVE ========== */
+    @media (max-width: 1200px) {
+      .kpi-grid.cols-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .kpi-grid.cols-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 960px) {
+      .sidebar { transform: translateX(-100%); }
+      .sidebar.open { transform: translateX(0); }
+      .main-wrap { margin-left: 0; }
+      .btn-mobile-menu { display: inline-flex; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .update-stamp { display: none; }
+    }
+    @media (max-width: 600px) {
+      .content { padding: 14px 12px 32px; }
+      .topbar { padding: 0 12px; }
+      .kpi-grid.cols-5, .kpi-grid.cols-4, .kpi-grid.cols-3, .kpi-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .kpi-val { font-size: 21px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== AZKO GLOWING ENTRANCE SPLASH ==================== -->
+  <div id="azko-splash" role="dialog" aria-label="Selamat datang di Dashboard AZKO">
+    <img src="/src/assets/images/azko_logistics_hero_1798544856170.jpg" alt="" class="splash-bg" referrerpolicy="no-referrer" onerror="this.style.display='none'" />
+    <div class="splash-scrim"></div>
+    <div class="splash-inner">
+      <div class="azko-glow-halo" aria-hidden="true"></div>
+      <div class="azko-logo-stage">
+        <img src="/assets/aistudio/image_45d48c99.png" alt="az·ko" />
+        <div class="azko-shine-mask" aria-hidden="true"></div>
+      </div>
+      <h1 class="splash-title">Dashboard Supply Chain Managemen Planner NDC Jababeka</h1>
+      <button type="button" id="btn-enter-dashboard" class="btn-enter">
+        <span>Masuk ke Dashboard</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="16" height="16"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== APP SHELL ==================== -->
+  <div id="app-shell">
+    <div id="sidebar-backdrop" class="backdrop"></div>
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <div class="sidebar-brand">
+          <div class="azko-mini">
+            <img src="/assets/aistudio/image_45d48c99.png" alt="az·ko" class="azko-sidebar-img" />
+            <div class="azko-mini-sub">NDC Jababeka</div>
+          </div>
+        </div>
+        <nav class="nav-list" aria-label="Navigasi Dashboard">
+          <div class="nav-section-label">Menu Utama</div>
+          <button class="nav-btn active" data-menu="ringkasan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            <span>Ringkasan</span>
+          </button>
+          <button class="nav-btn" data-menu="masuk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 17v2a2 2 0 002 2h12a2 2 0 002-2v-2"/></svg>
+            <span>Demand Order Masuk</span>
+          </button>
+          <button class="nav-btn" data-menu="keluar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21V9m0 0l-4 4m4-4l4 4M4 7V5a2 2 0 012-2h12a2 2 0 012 2v2"/></svg>
+            <span>Demand Order Keluar</span>
+          </button>
+          <button class="nav-btn" data-menu="plan">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13" rx="1"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+            <span>Plan Kirim &amp; Armada</span>
+          </button>
+          <button class="nav-btn" data-menu="sla">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>
+            <span>SLA &amp; OTIF</span>
+          </button>
+        </nav>
+      </div>
+      <div class="sidebar-foot">
+        <button class="btn-sidebar-out" id="btn-show-splash">
+          <span>Layar Utama az·ko</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn-mobile-menu" id="btn-mobile-menu" aria-label="Buka menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+          </button>
+          <div style="min-width:0;">
+            <div class="topbar-title" id="topbar-title">Ringkasan — DC Jababeka</div>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span class="update-stamp" id="last-updated">Belum dimuat</span>
+          <button class="btn-icon" id="btn-theme" title="Ganti Mode Terang/Gelap">
+            <span id="theme-label">Mode Gelap</span>
+          </button>
+          <button class="btn-icon primary" id="btn-refresh">
+            <svg id="refresh-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="14" height="14"><path d="M21 12a9 9 0 11-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="content">
+        <div id="global-errors"></div>
+
+        <!-- Global Filter Bar -->
+        <section class="filter-bar" id="filter-bar">
+          <div class="filter-grid">
+            <div class="f-group" data-filter="dateFrom">
+              <label for="f-date-from">Dari Tanggal</label>
+              <input id="f-date-from" type="date" />
+            </div>
+            <div class="f-group" data-filter="dateTo">
+              <label for="f-date-to">Sampai Tanggal</label>
+              <input id="f-date-to" type="date" />
+            </div>
+            <div class="f-group" data-filter="week">
+              <label for="f-week">Minggu (Senin–Minggu)</label>
+              <select id="f-week"><option value="">Semua Minggu</option></select>
+            </div>
+            <div class="f-group" data-filter="dc">
+              <label for="f-dc">DC Name</label>
+              <select id="f-dc"><option value="">Semua DC</option></select>
+            </div>
+            <div class="f-group" data-filter="wilayah">
+              <label for="f-wilayah">Wilayah</label>
+              <select id="f-wilayah"><option value="">Semua Wilayah</option></select>
+            </div>
+            <div class="f-group" data-filter="cover">
+              <label for="f-cover">Cover</label>
+              <select id="f-cover"><option value="">Semua Cover</option></select>
+            </div>
+            <div class="f-group" data-filter="area">
+              <label for="f-area">Area</label>
+              <select id="f-area"><option value="">Semua Area</option></select>
+            </div>
+            <div class="f-group" data-filter="typeOrder">
+              <label for="f-type-order">Type Order</label>
+              <select id="f-type-order"><option value="">Semua Type Order</option></select>
+            </div>
+            <div class="f-group" data-filter="owner">
+              <label for="f-owner">Owner</label>
+              <select id="f-owner"><option value="">Semua Owner</option></select>
+            </div>
+            <!-- Plan Kirim specific filters -->
+            <div class="f-group hidden" data-filter="carrier">
+              <label for="f-carrier">CARRIERID</label>
+              <select id="f-carrier"><option value="">Semua Carrier</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="fleetType">
+              <label for="f-fleet-type">TYPE Armada</label>
+              <select id="f-fleet-type"><option value="">Semua Type</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="jalur">
+              <label for="f-jalur">JALUR</label>
+              <select id="f-jalur"><option value="">Semua Jalur</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="shipType">
+              <label for="f-ship-type">Type Pengiriman</label>
+              <select id="f-ship-type"><option value="">Semua Tipe</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="shippingLine">
+              <label for="f-shippingline">SHIPPINGLINE</label>
+              <select id="f-shippingline"><option value="">Semua Line</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="siStatus">
+              <label for="f-si-status">SI STATUS</label>
+              <select id="f-si-status"><option value="">Semua Status</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="keterangan">
+              <label for="f-keterangan">Keterangan Drop</label>
+              <select id="f-keterangan"><option value="">Semua Keterangan</option></select>
+            </div>
+            <div class="f-group hidden" data-filter="bu">
+              <label for="f-bu">BU (Kolom BA)</label>
+              <select id="f-bu"><option value="">Semua BU</option></select>
+            </div>
+          </div>
+          <div class="filter-actions">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <div class="seg" id="granularity-seg">
+                <button data-gran="day">Per Hari</button>
+                <button data-gran="week" class="active">Per Minggu</button>
+                <button data-gran="month" id="btn-gran-month" style="display:none;">Per Bulan</button>
+              </div>
+              <div class="target-input-wrap" id="sla-target-wrap" style="display:none;">
+                <span>Target SLA/OTIF</span>
+                <input id="inp-sla-target" type="number" min="1" max="100" step="0.5" value="95" />
+                <span>%</span>
+              </div>
+            </div>
+            <button class="btn-icon" id="btn-reset-filters">Reset Filter</button>
+          </div>
+        </section>
+
+        <!-- Dynamic Page Container -->
+        <div id="view-root"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Detail Modal LC / Periode -->
+  <div class="lc-modal-backdrop" id="lc-detail-modal" aria-hidden="true">
+    <div class="lc-modal" role="dialog" aria-modal="true" aria-labelledby="lc-modal-title">
+      <div class="lc-modal-head">
+        <div>
+          <h3 class="lc-modal-title" id="lc-modal-title">Detail LC</h3>
+          <p class="lc-modal-sub" id="lc-modal-sub"></p>
+        </div>
+        <button class="lc-modal-close" id="lc-modal-close" type="button" title="Tutup">×</button>
+      </div>
+      <div class="lc-modal-sum" id="lc-modal-sum"></div>
+      <div class="lc-modal-tools">
+        <input class="search-input" id="lc-modal-search" type="search" placeholder="Cari LC/SI, store, BU, nopol, type..." />
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:11.5px;color:var(--text-muted);" id="lc-modal-count"></span>
+          <button class="btn-icon success" id="lc-modal-export" type="button">Export Excel</button>
+        </div>
+      </div>
+      <div class="lc-modal-body">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>LC / SI (A)</th>
+              <th>Tgl Kirim (Q)</th>
+              <th>BU (BA)</th>
+              <th>Store / Tujuan (BB–BD)</th>
+              <th>No. Armada (E)</th>
+              <th>Type (F)</th>
+              <th class="num">Order (S)</th>
+              <th class="num">Case ID (W)</th>
+              <th class="num">CBM (X)</th>
+              <th class="num">OLF % (O)</th>
+            </tr>
+          </thead>
+          <tbody id="lc-modal-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    // ==================== CONFIG ====================
+    const SOURCES = {
+      masuk: {
+        key: 'masuk',
+        label: 'Demand Order Masuk (List Detail)',
+        id: '1KaDbb0G9_cTc1b6Zhq-4NrSyobCnbZLQd0vxQhPy8vA',
+        sheet: 'List Detail',
+        requiredHeaders: ['Ship to', 'Ship to Name', 'Total Orderkey', 'CBM', 'Periode'],
+      },
+      keluar: {
+        key: 'keluar',
+        label: 'Demand Order Keluar KLL',
+        id: '1BtUKJIF_W77GKxDrlrlZC-KkgAA-cl61ngs1g944QTo',
+        sheet: 'Demand Order Keluar KLL',
+        requiredHeaders: ['Ship to', 'Ship to Name', 'CBM', 'Periode'],
+      },
+      plan: {
+        key: 'plan',
+        label: 'Plan Kirim Outbond by LC',
+        id: '1BtUKJIF_W77GKxDrlrlZC-KkgAA-cl61ngs1g944QTo',
+        sheet: 'Plan Kirim Outbond by LC',
+        requiredHeaders: ['SI NUMBER', 'NOPOL', 'TYPE', 'JALUR', 'Delivery Date', 'OPEN', 'CLOSE'],
+      },
+      sla: {
+        key: 'sla',
+        label: 'SLA&OTIF',
+        id: '1BtUKJIF_W77GKxDrlrlZC-KkgAA-cl61ngs1g944QTo',
+        sheet: 'SLA&OTIF',
+        requiredHeaders: ['TANGGAL'],
+      },
+    };
+
+    const MONTHS_ID = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+    const MONTH_MAP = {
+      jan:0, january:0, januari:0, feb:1, february:1, februari:1, mar:2, march:2, maret:2,
+      apr:3, april:3, may:4, mei:4, jun:5, june:5, juni:5, jul:6, july:6, juli:6,
+      aug:7, august:7, agu:7, agustus:7, ags:7, sep:8, sept:8, september:8,
+      oct:9, october:9, okt:9, oktober:9, nov:10, november:10, dec:11, december:11, des:11, desember:11
+    };
+
+    const LS = {
+      session: 'dcj_session_v1',
+      theme: 'dcj_theme_v1',
+      slaTarget: 'dcj_sla_target_v1',
+    };
+
+    // ==================== STATE ====================
+    const state = {
+      session: readLS(LS.session, null),
+      menu: 'ringkasan',
+      granularity: 'week',
+      slaTarget: Number(readLS(LS.slaTarget, 95)) || 95,
+      slaScope: 'all', // all | dk | lk
+      slaOnlyMiss: true,
+      ringkasanMetric: 'order', // order | cbm | backlog_cbm
+      loading: false,
+      lastUpdated: null,
+      refreshTimer: null,
+      errors: {},
+      data: {
+        masuk: [],
+        keluar: [],
+        plan: [],
+        sla: [],
+      },
+      planSkippedEmptySi: 0,
+      planStoreOnlyST: false,
+      planStoreQ: '',
+      planMultiQ: '',
+      headers: {
+        masuk: [],
+        keluar: [],
+        plan: [],
+        sla: [],
+      },
+      filters: {
+        dateFrom: '',
+        dateTo: '',
+        week: '',
+        dc: '',
+        wilayah: '',
+        cover: '',
+        area: '',
+        typeOrder: '',
+        owner: '',
+        carrier: '',
+        fleetType: '',
+        jalur: '',
+        shipType: '',
+        shippingLine: '',
+        siStatus: '',
+        keterangan: '',
+        bu: '',
+      },
+      tables: {
+        masuk: { q: '', sortKey: 'dateMs', sortDir: 'desc', page: 1, size: 25 },
+        keluar: { q: '', sortKey: 'dateMs', sortDir: 'desc', page: 1, size: 25 },
+        plan: { q: '', sortKey: 'dateMs', sortDir: 'desc', page: 1, size: 25 },
+        sla: { q: '', sortKey: 'dateMs', sortDir: 'desc', page: 1, size: 20 },
+      },
+      charts: {},
+    };
+
+    // ==================== UTILS ====================
+    function readLS(k, fb) {
+      try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fb; } catch { return fb; }
+    }
+    function writeLS(k, v) {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    }
+    function escHtml(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function cleanStr(v) {
+      return String(v ?? '').replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+    }
+    function upperClean(v) {
+      const s = cleanStr(v);
+      return s ? s.toUpperCase() : 'TIDAK DIKETAHUI';
+    }
+    function displayVal(v) {
+      const s = cleanStr(v);
+      return s || 'Tidak diketahui';
+    }
+    function normKey(h) {
+      return cleanStr(h).toLowerCase().replace(/[_-]+/g, ' ');
+    }
+    function pad2(n) { return String(n).padStart(2, '0'); }
+    function fmtInt(n) {
+      if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+      return Math.round(n).toLocaleString('id-ID');
+    }
+    function fmtDec(n, d = 2) {
+      if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+      return n.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+    function fmtPct(n, d = 1) {
+      if (n === null || n === undefined || !Number.isFinite(n)) return '—';
+      return n.toFixed(d) + '%';
+    }
+    function fmtDuration(mins) {
+      if (mins === null || mins === undefined || !Number.isFinite(mins)) return '—';
+      const total = Math.round(mins);
+      const h = Math.floor(total / 60);
+      const m = total % 60;
+      return `${h}:${pad2(m)}`;
+    }
+    function fmtDateID(dt) {
+      if (!dt) return '—';
+      return `${pad2(dt.getDate())} ${MONTHS_ID[dt.getMonth()]} ${dt.getFullYear()}`;
+    }
+    function fmtDateISO(dt) {
+      if (!dt) return '';
+      return `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}-${pad2(dt.getDate())}`;
+    }
+    function parseNum(raw) {
+      let s = cleanStr(raw).replace(/[%$\s]/g, '').replace(/^rp\.?/i, '');
+      if (!s || s === '-' || s.toLowerCase() === 'n/a' || s.toLowerCase() === 'null') return null;
+      if (!/^-?[\d.,]+$/.test(s)) return null;
+      const hasC = s.includes(','), hasD = s.includes('.');
+      if (hasC && hasD) {
+        if (s.lastIndexOf(',') > s.lastIndexOf('.')) s = s.replace(/\./g, '').replace(',', '.');
+        else s = s.replace(/,/g, '');
+      } else if (hasC) {
+        const p = s.split(',');
+        if (p.length === 2 && p[1].length <= 2) s = s.replace(',', '.');
+        else s = s.replace(/,/g, '');
+      } else if (hasD) {
+        const p = s.split('.');
+        if (p.length > 2) s = s.replace(/\./g, '');
+        else if (p.length === 2 && p[1].length === 3 && p[0].length <= 3) s = s.replace(/\./g, '');
+      }
+      const n = Number(s);
+      return Number.isFinite(n) ? n : null;
+    }
+    function parsePercent(raw) {
+      const s = cleanStr(raw);
+      if (!s || s === '-' || s.toLowerCase() === 'n/a') return null;
+      const n = parseNum(s);
+      if (n === null) return null;
+      if (s.includes('%')) return n;
+      if (n >= 0 && n <= 1) return n * 100;
+      return n;
+    }
+    // Parse date/datetime. mode: 'mdy' (for List Detail, Keluar, Plan Kirim) | 'dmy' (for SLA&OTIF)
+    function parseDate(raw, mode = 'mdy') {
+      const s = cleanStr(raw);
+      if (!s || s === '-' || s.toLowerCase() === 'n/a' || s.toLowerCase() === 'null') return null;
+
+      // ISO YYYY-MM-DD[ HH:mm[:ss]]
+      let m = s.match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) {
+        const dt = new Date(+m[1], +m[2] - 1, +m[3], +(m[4]||0), +(m[5]||0), +(m[6]||0));
+        if (!Number.isNaN(dt.getTime())) return { date: dt, hasDate: true, hasTime: Boolean(m[4]) };
+      }
+
+      // A/B/YYYY[ HH:mm[:ss]]
+      m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) {
+        const a = +m[1], b = +m[2];
+        let y = +m[3]; if (y < 100) y += y >= 70 ? 1900 : 2000;
+        let mo, day;
+        if (a > 12) { day = a; mo = b - 1; }
+        else if (b > 12) { mo = a - 1; day = b; }
+        else if (mode === 'mdy') { mo = a - 1; day = b; }
+        else { day = a; mo = b - 1; }
+        const dt = new Date(y, mo, day, +(m[4]||0), +(m[5]||0), +(m[6]||0));
+        if (dt.getFullYear() === y && dt.getMonth() === mo && dt.getDate() === day) {
+          return { date: dt, hasDate: true, hasTime: Boolean(m[4]) };
+        }
+      }
+
+      // DD-MMM-YYYY (e.g. 1-Sep-2026)
+      m = s.match(/^(\d{1,2})[\s./-]+([a-zA-Z]{3,9})[\s./,-]+(\d{2,4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) {
+        const mo = MONTH_MAP[m[2].toLowerCase()];
+        if (mo !== undefined) {
+          let y = +m[3]; if (y < 100) y += y >= 70 ? 1900 : 2000;
+          const dt = new Date(y, mo, +m[1], +(m[4]||0), +(m[5]||0), +(m[6]||0));
+          return { date: dt, hasDate: true, hasTime: Boolean(m[4]) };
+        }
+      }
+
+      // Time-only HH:mm[:ss]
+      m = s.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+      if (m) {
+        return { date: null, hasDate: false, hasTime: true, mins: (+m[1]) * 60 + (+m[2]) + (+(m[3]||0)) / 60 };
+      }
+
+      return null;
+    }
+
+    function getWeekInfo(dt) {
+      const day = dt.getDay();
+      const diff = day === 0 ? -6 : 1 - day;
+      const mon = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() + diff);
+      const sun = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 6);
+      // ISO week number from Thursday of this week
+      const thu = new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + 3);
+      const yearStart = new Date(thu.getFullYear(), 0, 1);
+      const weekNo = Math.ceil((((thu - yearStart) / 86400000) + 1) / 7);
+      const key = fmtDateISO(mon);
+      const sameMo = mon.getMonth() === sun.getMonth();
+      const label = `W${pad2(weekNo)} (${mon.getDate()}${sameMo ? '' : ' ' + MONTHS_ID[mon.getMonth()]} - ${sun.getDate()} ${MONTHS_ID[sun.getMonth()]})`;
+      return { key, label, full: `W${pad2(weekNo)} · ${fmtDateID(mon)} – ${fmtDateID(sun)}` };
+    }
+
+    function bucketOf(dt, gran) {
+      if (gran === 'day') {
+        const k = fmtDateISO(dt);
+        return { key: k, label: `${pad2(dt.getDate())} ${MONTHS_ID[dt.getMonth()]}`, full: fmtDateID(dt) };
+      }
+      if (gran === 'week') return getWeekInfo(dt);
+      const k = `${dt.getFullYear()}-${pad2(dt.getMonth() + 1)}`;
+      return { key: k, label: `${MONTHS_ID[dt.getMonth()]} ${String(dt.getFullYear()).slice(2)}`, full: `${MONTHS_ID[dt.getMonth()]} ${dt.getFullYear()}` };
+    }
+
+    function computeOpenCloseDuration(openRaw, closeRaw) {
+      const o = parseDate(openRaw, 'mdy');
+      const c = parseDate(closeRaw, 'mdy');
+      if (!o || !c) return { mins: null, status: 'empty' };
+      if (!o.hasDate && !c.hasDate) {
+        let diff = c.mins - o.mins;
+        if (diff < 0) diff += 24 * 60;
+        return { mins: diff, status: 'ok' };
+      }
+      if (o.hasDate && c.hasDate) {
+        const diff = (c.date.getTime() - o.date.getTime()) / 60000;
+        if (diff < 0) return { mins: null, status: 'invalid' };
+        return { mins: diff, status: 'ok' };
+      }
+      return { mins: null, status: 'invalid' };
+    }
+
+    // ==================== GOOGLE SHEETS FETCH + JSONP FALLBACK ====================
+    function fetchCsvDirect(id, sheet) {
+      const url = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/gviz/tq?tqx=out:csv&headers=1&sheet=${encodeURIComponent(sheet)}`;
+      return fetch(url, { mode: 'cors' }).then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        if (text.trimStart().slice(0, 120).toLowerCase().startsWith('<!doctype html')) {
+          throw new Error('Spreadsheet memerlukan login / tidak publik.');
+        }
+        return new Promise((resolve, reject) => {
+          Papa.parse(text, {
+            header: false,
+            skipEmptyLines: true,
+            complete: (parsed) => resolve(parsed.data || []),
+            error: (err) => reject(err),
+          });
+        });
+      });
+    }
+
+    function fetchJsonpFallback(id, sheet) {
+      return new Promise((resolve, reject) => {
+        const cbName = '__gvizCb_' + Math.random().toString(36).slice(2);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('Koneksi JSONP melebihi batas waktu.'));
+        }, 20000);
+        function cleanup() {
+          clearTimeout(timer);
+          try { delete window[cbName]; } catch {}
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+        window[cbName] = function (json) {
+          cleanup();
+          try {
+            if (!json || json.status === 'error') {
+              reject(new Error(json?.errors?.[0]?.detailed_message || 'Error respons Google Sheets.'));
+              return;
+            }
+            const cols = (json.table?.cols || []).map((c) => c.label || '');
+            const rows = (json.table?.rows || []).map((r) =>
+              (r.c || []).map((cell) => {
+                if (!cell) return '';
+                if (cell.f !== undefined && cell.f !== null) return String(cell.f);
+                return cell.v !== undefined && cell.v !== null ? String(cell.v) : '';
+              })
+            );
+            resolve([cols, ...rows]);
+          } catch (e) {
+            reject(e);
+          }
+        };
+        script.onerror = function () {
+          cleanup();
+          reject(new Error('Gagal memuat Google Sheets via JSONP.'));
+        };
+        script.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/gviz/tq?tqx=responseHandler:${cbName}&headers=1&sheet=${encodeURIComponent(sheet)}`;
+        document.head.appendChild(script);
+      });
+    }
+
+    async function loadSheetGrid(src) {
+      try {
+        return await fetchCsvDirect(src.id, src.sheet);
+      } catch (fetchErr) {
+        try {
+          return await fetchJsonpFallback(src.id, src.sheet);
+        } catch (jsonpErr) {
+          throw new Error(`Gagal memuat "${src.sheet}" (${fetchErr.message} / JSONP: ${jsonpErr.message}). Pastikan akses link publik aktif.`);
+        }
+      }
+    }
+
+    function validateHeaders(src, headerRow) {
+      const cleaned = headerRow.map(cleanStr);
+      const normSet = cleaned.map(normKey);
+      const missing = src.requiredHeaders.filter((req) => !normSet.includes(normKey(req)));
+      if (missing.length > 0) {
+        throw new Error(
+          `Header sheet "${src.sheet}" tidak sesuai. Kolom wajib tidak ditemukan: ${missing.join(', ')}. Header yang ditemukan: [${cleaned.filter(Boolean).join(', ')}]`
+        );
+      }
+      return cleaned;
+    }
+
+    function colIndexExact(headers, name) {
+      const target = normKey(name);
+      return headers.findIndex((h) => normKey(h) === target);
+    }
+
+    // ==================== PROCESSORS ====================
+    function processOrderRows(grid, headers, isMasuk) {
+      const idxShipTo = colIndexExact(headers, 'Ship to');
+      const idxName = colIndexExact(headers, 'Ship to Name');
+      const idxCity = colIndexExact(headers, 'City');
+      const idxOwner = colIndexExact(headers, 'Owner');
+      const idxType = colIndexExact(headers, 'Type Order');
+      const idxArea = colIndexExact(headers, 'Area');
+      const idxOrder = isMasuk
+        ? colIndexExact(headers, 'Total Orderkey')
+        : (colIndexExact(headers, 'Total Order') >= 0 ? colIndexExact(headers, 'Total Order') : colIndexExact(headers, 'Total Orderkey'));
+      const idxExt = colIndexExact(headers, 'Total Externorderkey');
+      const idxCbm = colIndexExact(headers, 'CBM');
+      const idxDeliv = colIndexExact(headers, 'Delivery Date');
+      const idxPeriode = colIndexExact(headers, 'Periode');
+      const idxDate = (!isMasuk && idxDeliv >= 0) ? idxDeliv : idxPeriode;
+      const idxDc = colIndexExact(headers, 'DC Name');
+      const idxCover = colIndexExact(headers, 'COVER');
+      const idxWilayah = colIndexExact(headers, 'WILAYAH');
+      const idxHari = colIndexExact(headers, 'HARI');
+
+      const out = [];
+      for (let i = 1; i < grid.length; i++) {
+        const r = grid[i];
+        if (!r || r.every((c) => !cleanStr(c))) continue;
+        const pDate = idxDate >= 0 ? parseDate(r[idxDate], 'mdy') : null;
+        const dt = pDate?.date || null;
+        const orderQty = idxOrder >= 0 ? (parseNum(r[idxOrder]) ?? 0) : 0;
+        const extQty = idxExt >= 0 ? (parseNum(r[idxExt]) ?? 0) : 0;
+        const cbm = idxCbm >= 0 ? (parseNum(r[idxCbm]) ?? 0) : 0;
+        const weekInfo = dt ? getWeekInfo(dt) : null;
+        out.push({
+          shipTo: upperClean(r[idxShipTo]),
+          shipToName: displayVal(r[idxName]),
+          city: upperClean(r[idxCity]),
+          owner: upperClean(r[idxOwner]),
+          typeOrder: upperClean(r[idxType]),
+          area: upperClean(r[idxArea]),
+          orderQty,
+          extQty,
+          cbm,
+          date: dt,
+          dateISO: dt ? fmtDateISO(dt) : '',
+          dateMs: dt ? dt.getTime() : 0,
+          dateLabel: dt ? fmtDateID(dt) : 'Tidak diketahui',
+          weekKey: weekInfo ? weekInfo.key : '',
+          weekLabel: weekInfo ? weekInfo.label : 'Tidak diketahui',
+          dc: upperClean(r[idxDc]),
+          cover: upperClean(r[idxCover]),
+          wilayah: upperClean(r[idxWilayah]),
+          hari: displayVal(r[idxHari]),
+        });
+      }
+      return out;
+    }
+
+    function processPlanRows(grid, headers) {
+      const getIdx = (name, fallback = -1) => {
+        const i = colIndexExact(headers, name);
+        return i >= 0 ? i : fallback;
+      };
+      // Pemetaan kolom eksplisit sesuai spesifikasi + fallback indeks Excel (0-based)
+      const iSI = getIdx('SI NUMBER', 0);          // A
+      const iCarrier = getIdx('CARRIERID', 3);     // D
+      const iNopol = getIdx('NOPOL', 4);           // E
+      const iType = getIdx('TYPE', 5);             // F
+      const iLine = getIdx('SHIPPINGLINE', 7);     // H
+      const iDoor = getIdx('DOOR', 9);             // J
+      const iJalur = getIdx('JALUR', 11);          // L
+      const iShipType = getIdx('Type Pengiriman', 12); // M
+      const iUtil = headers[14] && normKey(headers[14]).includes('util') ? 14 : getIdx('% Utilization', 14); // O
+      const iDeliv = getIdx('Delivery Date', 16);  // Q
+      const iStop = getIdx('Total Stop', 17);      // R
+      const iOrder = getIdx('TOTAL ORDER', 18);    // S
+      const iCase = getIdx('TOTAL CASE ID', 22);   // W
+      const iCbm = getIdx('CBM', 23);              // X
+      const iWeight = getIdx('WEIGHT', 24);        // Y
+      const iRelease = getIdx('Release', 25);      // Z
+      const iPicked = getIdx('Picked', 27);        // AB
+      const iStage = getIdx('Stage', 31);          // AF
+      const iLoaded = getIdx('Loaded', 33);        // AH
+      const iShipped = getIdx('Shipped', 35);      // AJ
+      const iSiStatus = getIdx('SI STATUS', 37);   // AL
+      const iOpen = getIdx('OPEN', 49);            // AX
+      const iClose = getIdx('CLOSE', 50);          // AY
+      const iBU = getIdx('BU', 52);                // BA
+      const iTujuan1 = getIdx('TUJUAN 1', 53);     // BB
+      const iTujuan2 = getIdx('TUJUAN 2', 54);     // BC
+      const iTujuan3 = getIdx('TUJUAN 3', 55);     // BD
+      const iKet = getIdx('KETERANGAN', 56);       // BE
+
+      const out = [];
+      let skippedEmptySi = 0;
+      for (let i = 1; i < grid.length; i++) {
+        const r = grid[i];
+        if (!r || r.every((c) => !cleanStr(c))) continue;
+        // Abaikan baris yang kolom LC / SI (kolom A) kosong
+        const siRaw = iSI >= 0 ? cleanStr(r[iSI]) : '';
+        if (!siRaw || siRaw === '-' || siRaw.toUpperCase() === 'N/A' || siRaw.toUpperCase() === 'NULL') {
+          skippedEmptySi++;
+          continue;
+        }
+        const pDate = iDeliv >= 0 ? parseDate(r[iDeliv], 'mdy') : null;
+        const dt = pDate?.date || null;
+        const dayOnly = dt ? new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()) : null;
+        const weekInfo = dayOnly ? getWeekInfo(dayOnly) : null;
+        const openRaw = iOpen >= 0 ? cleanStr(r[iOpen]) : '';
+        const closeRaw = iClose >= 0 ? cleanStr(r[iClose]) : '';
+        const dur = computeOpenCloseDuration(openRaw, closeRaw);
+        const util = iUtil >= 0 ? parsePercent(r[iUtil]) : null;
+        const dateISO = dayOnly ? fmtDateISO(dayOnly) : '';
+        const siKey = siRaw.toUpperCase();
+        const t1 = iTujuan1 >= 0 ? cleanStr(r[iTujuan1]) : '';
+        const t2 = iTujuan2 >= 0 ? cleanStr(r[iTujuan2]) : '';
+        const t3 = iTujuan3 >= 0 ? cleanStr(r[iTujuan3]) : '';
+        const ketRaw = iKet >= 0 ? cleanStr(r[iKet]) : '';
+
+        out.push({
+          siNumber: siRaw,
+          siRaw,
+          siKey,
+          carrier: upperClean(r[iCarrier]),
+          nopol: displayVal(r[iNopol]),
+          type: upperClean(r[iType]),
+          shippingLine: upperClean(r[iLine]),
+          door: upperClean(r[iDoor]),
+          jalur: upperClean(r[iJalur]),
+          shipType: upperClean(r[iShipType]),
+          util,
+          date: dayOnly,
+          dateISO,
+          dateMs: dayOnly ? dayOnly.getTime() : 0,
+          dateLabel: dayOnly ? fmtDateID(dayOnly) : 'Tidak diketahui',
+          weekKey: weekInfo ? weekInfo.key : '',
+          weekLabel: weekInfo ? weekInfo.label : 'Tidak diketahui',
+          totalStop: iStop >= 0 ? (parseNum(r[iStop]) ?? 0) : 0,
+          totalOrder: iOrder >= 0 ? (parseNum(r[iOrder]) ?? 0) : 0,
+          totalCase: iCase >= 0 ? (parseNum(r[iCase]) ?? 0) : 0,
+          cbm: iCbm >= 0 ? (parseNum(r[iCbm]) ?? 0) : 0,
+          weight: iWeight >= 0 ? (parseNum(r[iWeight]) ?? 0) : 0,
+          release: iRelease >= 0 ? (parseNum(r[iRelease]) ?? 0) : 0,
+          picked: iPicked >= 0 ? (parseNum(r[iPicked]) ?? 0) : 0,
+          stage: iStage >= 0 ? (parseNum(r[iStage]) ?? 0) : 0,
+          loaded: iLoaded >= 0 ? (parseNum(r[iLoaded]) ?? 0) : 0,
+          shipped: iShipped >= 0 ? (parseNum(r[iShipped]) ?? 0) : 0,
+          siStatus: upperClean(r[iSiStatus]),
+          openRaw: openRaw || 'Tidak diketahui',
+          closeRaw: closeRaw || 'Tidak diketahui',
+          durMins: dur.mins,
+          durStatus: dur.status, // ok | empty | invalid
+          bu: upperClean(r[iBU]),
+          tujuan1: t1,
+          tujuan2: t2,
+          tujuan3: t3,
+          keterangan: ketRaw ? ketRaw.toUpperCase() : 'TIDAK DIKETAHUI',
+        });
+      }
+      state.planSkippedEmptySi = skippedEmptySi;
+      return out;
+    }
+
+    function processSlaRows(grid, headers) {
+      const iDate = headers.findIndex((h) => normKey(h) === 'tanggal' || normKey(h) === 'date');
+      const findIdx = (fn) => headers.findIndex((h) => fn(normKey(h)));
+      const iSlaDkH = findIdx((n) => n.includes('sla') && n.includes('dk') && n.includes('hit'));
+      const iSlaDkM = findIdx((n) => n.includes('sla') && n.includes('dk') && n.includes('miss'));
+      const iSlaDkP = findIdx((n) => n.includes('sla') && n.includes('dk') && n.includes('%'));
+      const iSlaLkH = findIdx((n) => n.includes('sla') && n.includes('lk') && n.includes('hit'));
+      const iSlaLkM = findIdx((n) => n.includes('sla') && n.includes('lk') && n.includes('miss'));
+      const iSlaLkP = findIdx((n) => n.includes('sla') && n.includes('lk') && n.includes('%'));
+      const iOtDkH = findIdx((n) => n.includes('otif') && n.includes('dk') && n.includes('hit'));
+      const iOtDkM = findIdx((n) => n.includes('otif') && n.includes('dk') && n.includes('miss'));
+      const iOtDkP = findIdx((n) => n.includes('otif') && n.includes('dk') && n.includes('%'));
+      const iOtLkH = findIdx((n) => n.includes('otif') && n.includes('lk') && n.includes('hit'));
+      const iOtLkM = findIdx((n) => n.includes('otif') && n.includes('lk') && n.includes('miss'));
+      const iOtLkP = findIdx((n) => n.includes('otif') && n.includes('lk') && n.includes('%'));
+
+      const out = [];
+      let emptyCount = 0;
+      for (let i = 1; i < grid.length; i++) {
+        const r = grid[i];
+        if (!r || r.every((c) => !cleanStr(c))) { emptyCount++; continue; }
+        const pDate = iDate >= 0 ? parseDate(r[iDate], 'dmy') : null;
+        const dt = pDate?.date || null;
+        const num = (idx) => idx >= 0 ? parseNum(r[idx]) : null;
+        const pct = (idx) => idx >= 0 ? parsePercent(r[idx]) : null;
+
+        const slaDkHit = num(iSlaDkH), slaDkMiss = num(iSlaDkM), slaDkPct = pct(iSlaDkP);
+        const slaLkHit = num(iSlaLkH), slaLkMiss = num(iSlaLkM), slaLkPct = pct(iSlaLkP);
+        const otDkHit = num(iOtDkH), otDkMiss = num(iOtDkM), otDkPct = pct(iOtDkP);
+        const otLkHit = num(iOtLkH), otLkMiss = num(iOtLkM), otLkPct = pct(iOtLkP);
+
+        const hasData = [slaDkHit, slaDkMiss, slaDkPct, slaLkHit, slaLkMiss, slaLkPct, otDkHit, otDkMiss, otDkPct, otLkHit, otLkMiss, otLkPct].some((v) => v !== null);
+        if (!hasData) { emptyCount++; continue; }
+
+        const weekInfo = dt ? getWeekInfo(dt) : null;
+        out.push({
+          date: dt,
+          dateISO: dt ? fmtDateISO(dt) : '',
+          dateMs: dt ? dt.getTime() : 0,
+          dateLabel: dt ? fmtDateID(dt) : displayVal(r[iDate]),
+          weekKey: weekInfo ? weekInfo.key : '',
+          weekLabel: weekInfo ? weekInfo.label : 'Tidak diketahui',
+          slaDkHit: slaDkHit ?? 0, slaDkMiss: slaDkMiss ?? 0, slaDkPct,
+          slaLkHit: slaLkHit ?? 0, slaLkMiss: slaLkMiss ?? 0, slaLkPct,
+          otDkHit: otDkHit ?? 0, otDkMiss: otDkMiss ?? 0, otDkPct,
+          otLkHit: otLkHit ?? 0, otLkMiss: otLkMiss ?? 0, otLkPct,
+        });
+      }
+      out._emptyCount = emptyCount;
+      return out;
+    }
+
+    // ==================== LOAD ALL DATA ====================
+    async function refreshAll() {
+      if (state.loading) return;
+      state.loading = true;
+      state.errors = {};
+      const refBtn = document.getElementById('btn-refresh');
+      const refIcon = document.getElementById('refresh-icon');
+      refBtn.disabled = true;
+      refIcon.classList.add('spin');
+      renderCurrentView();
+
+      const tasks = Object.values(SOURCES).map(async (src) => {
+        try {
+          const grid = await loadSheetGrid(src);
+          if (!grid || grid.length === 0) throw new Error(`Sheet "${src.sheet}" kosong.`);
+          const headers = validateHeaders(src, grid[0]);
+          state.headers[src.key] = headers;
+          if (src.key === 'masuk') state.data.masuk = processOrderRows(grid, headers, true);
+          else if (src.key === 'keluar') state.data.keluar = processOrderRows(grid, headers, false);
+          else if (src.key === 'plan') state.data.plan = processPlanRows(grid, headers);
+          else if (src.key === 'sla') state.data.sla = processSlaRows(grid, headers);
+        } catch (err) {
+          state.errors[src.key] = err.message || String(err);
+        }
+      });
+
+      await Promise.allSettled(tasks);
+      state.loading = false;
+      state.lastUpdated = new Date();
+      refBtn.disabled = false;
+      refIcon.classList.remove('spin');
+      document.getElementById('last-updated').textContent =
+        'Update: ' + state.lastUpdated.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+      populateFilterOptions();
+      renderErrorBanners();
+      renderCurrentView();
+    }
+
+    function renderErrorBanners() {
+      const box = document.getElementById('global-errors');
+      const errs = Object.entries(state.errors);
+      if (errs.length === 0) { box.innerHTML = ''; return; }
+      box.innerHTML = errs.map(([k, msg]) =>
+        `<div class="banner error"><strong>Gagal memuat ${escHtml(SOURCES[k].label)}</strong><code>${escHtml(msg)}</code></div>`
+      ).join('');
+    }
+
+    // ==================== FILTERING ====================
+    function uniqueSorted(arr) {
+      return Array.from(new Set(arr.filter(Boolean))).sort((a, b) => a.localeCompare(b, 'id'));
+    }
+
+    function fillSelect(id, options, placeholder) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      const cur = el.value;
+      el.innerHTML = `<option value="">${placeholder}</option>` + options.map((o) => {
+        if (typeof o === 'object') return `<option value="${escHtml(o.value)}">${escHtml(o.label)}</option>`;
+        return `<option value="${escHtml(o)}">${escHtml(o)}</option>`;
+      }).join('');
+      if (options.some((o) => (typeof o === 'object' ? o.value : o) === cur)) el.value = cur;
+    }
+
+    function populateFilterOptions() {
+      const allOrders = [...state.data.masuk, ...state.data.keluar];
+      const weeksMap = new Map();
+      [...allOrders, ...state.data.plan, ...state.data.sla].forEach((r) => {
+        if (r.weekKey) weeksMap.set(r.weekKey, r.weekLabel);
+      });
+      const weeks = Array.from(weeksMap.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
+
+      fillSelect('f-week', weeks, 'Semua Minggu');
+      fillSelect('f-dc', uniqueSorted(allOrders.map((r) => r.dc)), 'Semua DC');
+      fillSelect('f-wilayah', uniqueSorted(allOrders.map((r) => r.wilayah)), 'Semua Wilayah');
+      fillSelect('f-cover', uniqueSorted(allOrders.map((r) => r.cover)), 'Semua Cover');
+      fillSelect('f-area', uniqueSorted(allOrders.map((r) => r.area)), 'Semua Area');
+      fillSelect('f-type-order', uniqueSorted(allOrders.map((r) => r.typeOrder)), 'Semua Type Order');
+      fillSelect('f-owner', uniqueSorted(allOrders.map((r) => r.owner)), 'Semua Owner');
+
+      fillSelect('f-carrier', uniqueSorted(state.data.plan.map((r) => r.carrier)), 'Semua Carrier');
+      fillSelect('f-fleet-type', uniqueSorted(state.data.plan.map((r) => r.type)), 'Semua Type');
+      fillSelect('f-jalur', uniqueSorted(state.data.plan.map((r) => r.jalur)), 'Semua Jalur');
+      fillSelect('f-ship-type', uniqueSorted(state.data.plan.map((r) => r.shipType)), 'Semua Tipe');
+      fillSelect('f-shippingline', uniqueSorted(state.data.plan.map((r) => r.shippingLine)), 'Semua Line');
+      fillSelect('f-si-status', uniqueSorted(state.data.plan.map((r) => r.siStatus)), 'Semua Status');
+      fillSelect('f-keterangan', uniqueSorted(state.data.plan.map((r) => r.keterangan)), 'Semua Keterangan');
+      fillSelect('f-bu', uniqueSorted(state.data.plan.map((r) => r.bu)), 'Semua BU');
+    }
+
+    function syncFilterVisibility() {
+      const m = state.menu;
+      const showMap = {
+        ringkasan: ['dateFrom','dateTo','week','dc','wilayah','cover','area','typeOrder','owner'],
+        masuk: ['dateFrom','dateTo','week','dc','wilayah','cover','area','typeOrder','owner'],
+        keluar: ['dateFrom','dateTo','week','dc','wilayah','cover','area','typeOrder','owner'],
+        plan: ['dateFrom','dateTo','week','carrier','fleetType','jalur','shipType','shippingLine','siStatus','keterangan','bu'],
+        sla: ['dateFrom','dateTo','week'],
+      };
+      const visible = new Set(showMap[m] || []);
+      document.querySelectorAll('.f-group[data-filter]').forEach((el) => {
+        el.classList.toggle('hidden', !visible.has(el.dataset.filter));
+      });
+      document.getElementById('btn-gran-month').style.display = m === 'sla' ? '' : 'none';
+      document.getElementById('sla-target-wrap').style.display = (m === 'sla' || m === 'ringkasan') ? '' : 'none';
+      if (m !== 'sla' && state.granularity === 'month') {
+        state.granularity = 'week';
+        syncGranularityButtons();
+      }
+    }
+
+    function syncGranularityButtons() {
+      document.querySelectorAll('#granularity-seg button').forEach((b) => {
+        b.classList.toggle('active', b.dataset.gran === state.granularity);
+      });
+    }
+
+    function matchDateAndWeek(r) {
+      const f = state.filters;
+      if (f.dateFrom && (!r.dateISO || r.dateISO < f.dateFrom)) return false;
+      if (f.dateTo && (!r.dateISO || r.dateISO > f.dateTo)) return false;
+      if (f.week && r.weekKey !== f.week) return false;
+      return true;
+    }
+
+    function getFilteredOrders(kind) {
+      const f = state.filters;
+      return state.data[kind].filter((r) => {
+        if (!matchDateAndWeek(r)) return false;
+        if (f.dc && r.dc !== f.dc) return false;
+        if (f.wilayah && r.wilayah !== f.wilayah) return false;
+        if (f.cover && r.cover !== f.cover) return false;
+        if (f.area && r.area !== f.area) return false;
+        if (f.typeOrder && r.typeOrder !== f.typeOrder) return false;
+        if (f.owner && r.owner !== f.owner) return false;
+        return true;
+      });
+    }
+
+    function getFilteredPlan() {
+      const f = state.filters;
+      return state.data.plan.filter((r) => {
+        if (!matchDateAndWeek(r)) return false;
+        if (f.carrier && r.carrier !== f.carrier) return false;
+        if (f.fleetType && r.type !== f.fleetType) return false;
+        if (f.jalur && r.jalur !== f.jalur) return false;
+        if (f.shipType && r.shipType !== f.shipType) return false;
+        if (f.shippingLine && r.shippingLine !== f.shippingLine) return false;
+        if (f.siStatus && r.siStatus !== f.siStatus) return false;
+        if (f.keterangan && r.keterangan !== f.keterangan) return false;
+        if (f.bu && r.bu !== f.bu) return false;
+        return true;
+      });
+    }
+
+    function getFilteredSla() {
+      return state.data.sla.filter((r) => matchDateAndWeek(r));
+    }
+
+    // Deduplicate rows strictly once per unique LC / SI (kolom A); blank LC already excluded
+    function summarizePlanLoads(rows) {
+      const map = new Map();
+      let dupRowCount = 0;
+      let conflictCount = 0;
+      const conflictItems = [];
+      let emptyDurCount = 0;
+      let invalidDurCount = 0;
+      let multidropCount = 0;
+      let singledropCount = 0;
+
+      for (const r of rows) {
+        if (!map.has(r.siKey)) {
+          map.set(r.siKey, {
+            ...r,
+            utilValues: r.util !== null ? [r.util] : [],
+          });
+        } else {
+          dupRowCount++;
+          const entry = map.get(r.siKey);
+          if (r.util !== null && !entry.utilValues.some((v) => Math.abs(v - r.util) < 0.01)) {
+            entry.utilValues.push(r.util);
+          }
+          if (entry.durStatus !== 'ok' && r.durStatus === 'ok') {
+            entry.durMins = r.durMins;
+            entry.durStatus = 'ok';
+            entry.openRaw = r.openRaw;
+            entry.closeRaw = r.closeRaw;
+          }
+        }
+      }
+
+      const uniqueRows = [];
+      const validUtils = [];
+      const validDurs = [];
+      let lowOlf = 0, midOlf = 0, highOlf = 0;
+
+      map.forEach((item) => {
+        const hasConflict = item.utilValues.length > 1;
+        if (hasConflict) {
+          conflictCount++;
+          conflictItems.push(`${item.siNumber} (${item.dateLabel}): ${item.utilValues.map((v) => v.toFixed(1)+'%').join(' vs ')}`);
+        }
+        const util = item.utilValues.length > 0 ? item.utilValues[0] : null;
+        if (util !== null) {
+          validUtils.push(util);
+          if (util < 70) lowOlf++;
+          else if (util <= 90) midOlf++;
+          else highOlf++;
+        }
+        if (item.durStatus === 'ok' && item.durMins !== null) validDurs.push(item.durMins);
+        else if (item.durStatus === 'invalid') invalidDurCount++;
+        else emptyDurCount++;
+
+        if (item.keterangan.includes('MULTI')) multidropCount++;
+        else if (item.keterangan.includes('SINGLE')) singledropCount++;
+
+        uniqueRows.push({ ...item, util, hasConflict });
+      });
+
+      const avgOlf = validUtils.length ? validUtils.reduce((a,b) => a+b, 0) / validUtils.length : null;
+      const avgDur = validDurs.length ? validDurs.reduce((a,b) => a+b, 0) / validDurs.length : null;
+      const minDur = validDurs.length ? Math.min(...validDurs) : null;
+      const maxDur = validDurs.length ? Math.max(...validDurs) : null;
+      const uniqueSiCount = uniqueRows.length;
+
+      return {
+        loads: uniqueRows,
+        uniqueSiCount,
+        dupRowCount,
+        multidropCount,
+        singledropCount,
+        avgOlf,
+        lowOlf, midOlf, highOlf,
+        conflictCount,
+        conflictItems,
+        avgDur, minDur, maxDur,
+        validDurCount: validDurs.length,
+        emptyDurCount,
+        invalidDurCount,
+        lowOlfLoads: uniqueRows.filter((l) => l.util !== null && l.util < 70).sort((a,b) => a.util - b.util),
+      };
+    }
+
+    function summarizeSla(rows) {
+      let sDkH=0, sDkM=0, sLkH=0, sLkM=0, oDkH=0, oDkM=0, oLkH=0, oLkM=0;
+      for (const r of rows) {
+        sDkH += r.slaDkHit; sDkM += r.slaDkMiss;
+        sLkH += r.slaLkHit; sLkM += r.slaLkMiss;
+        oDkH += r.otDkHit; oDkM += r.otDkMiss;
+        oLkH += r.otLkHit; oLkM += r.otLkMiss;
+      }
+      const mk = (h, m) => ({ hit: h, miss: m, total: h+m, pct: h+m > 0 ? (h/(h+m))*100 : null });
+      return {
+        slaDk: mk(sDkH, sDkM), slaLk: mk(sLkH, sLkM), slaAll: mk(sDkH+sLkH, sDkM+sLkM),
+        otDk: mk(oDkH, oDkM), otLk: mk(oLkH, oLkM), otAll: mk(oDkH+oLkH, oDkM+oLkM),
+      };
+    }
+
+    // ==================== CHART HELPERS ====================
+    function destroyCharts() {
+      Object.values(state.charts).forEach((c) => { try { c.destroy(); } catch {} });
+      state.charts = {};
+    }
+    function themeColors() {
+      const dark = document.documentElement.classList.contains('dark');
+      return {
+        text: dark ? '#cbd5e1' : '#334155',
+        muted: dark ? '#94a3b8' : '#64748b',
+        grid: dark ? 'rgba(148,163,184,0.14)' : 'rgba(148,163,184,0.22)',
+        card: dark ? '#111827' : '#ffffff',
+      };
+    }
+    function makeChart(id, cfg) {
+      const canvas = document.getElementById(id);
+      if (!canvas || typeof Chart === 'undefined') return;
+      const tc = themeColors();
+      const baseOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { labels: { color: tc.text, font: { family: 'Inter', size: 11 }, boxWidth: 12 } },
+          tooltip: { bodyFont: { family: 'Inter' }, titleFont: { family: 'Inter', weight: '600' } },
+        },
+        scales: cfg.type === 'doughnut' || cfg.type === 'pie' ? undefined : {
+          x: { ticks: { color: tc.muted, font: { size: 10.5 } }, grid: { display: false } },
+          y: { ticks: { color: tc.muted, font: { size: 10.5 } }, grid: { color: tc.grid } },
+        },
+      };
+      if (cfg.options) {
+        if (cfg.options.plugins) baseOptions.plugins = { ...baseOptions.plugins, ...cfg.options.plugins };
+        if (cfg.options.scales && baseOptions.scales) baseOptions.scales = { ...baseOptions.scales, ...cfg.options.scales };
+        if (cfg.options.indexAxis) baseOptions.indexAxis = cfg.options.indexAxis;
+        if (cfg.options.onClick) baseOptions.onClick = cfg.options.onClick;
+        if (cfg.options.onHover) baseOptions.onHover = cfg.options.onHover;
+      }
+      state.charts[id] = new Chart(canvas, { type: cfg.type, data: cfg.data, options: baseOptions });
+    }
+
+    function exportToExcel(rows, fileName, sheetName) {
+      if (!rows.length || typeof XLSX === 'undefined') return;
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws['!cols'] = Object.keys(rows[0]).map((k) => ({ wch: Math.max(k.length + 2, 14) }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, sheetName || 'Data');
+      XLSX.writeFile(wb, `${fileName}_${fmtDateISO(new Date())}.xlsx`);
+    }
+
+    // ==================== RENDER: LOADING SKELETON ====================
+    function renderSkeleton() {
+      return `
+        <div class="kpi-grid cols-4">
+          ${Array(4).fill(0).map(() => `<div class="kpi-card"><div class="skeleton" style="height:12px;width:90px;"></div><div class="skeleton" style="height:28px;width:120px;margin:14px 0;"></div><div class="skeleton" style="height:10px;width:140px;"></div></div>`).join('')}
+        </div>
+        <div class="card"><div class="skeleton" style="height:260px;width:100%;"></div></div>
+      `;
+    }
+
+    function kpiHtml(label, val, sub, opts = {}) {
+      const valCls = opts.valCls ? `kpi-val ${opts.valCls}` : 'kpi-val';
+      const stateHtml = opts.state ? `<span class="kpi-state ${opts.state.cls}">${escHtml(opts.state.text)}</span>` : '';
+      return `
+        <div class="kpi-card">
+          <div class="kpi-top"><span class="kpi-label">${escHtml(label)}</span>${stateHtml}</div>
+          <div class="${valCls}">${escHtml(val)}</div>
+          <div class="kpi-sub" title="${escHtml(sub)}">${escHtml(sub)}</div>
+        </div>
+      `;
+    }
+
+    // ==================== VIEW A: RINGKASAN ====================
+    function renderRingkasan(root) {
+      const masuk = getFilteredOrders('masuk');
+      const keluar = getFilteredOrders('keluar');
+      const plan = getFilteredPlan();
+      const slaRows = getFilteredSla();
+
+      const orderIn = masuk.reduce((a,r) => a + r.orderQty, 0);
+      const orderOut = keluar.reduce((a,r) => a + r.orderQty, 0);
+      const cbmIn = masuk.reduce((a,r) => a + r.cbm, 0);
+      const cbmOut = keluar.reduce((a,r) => a + r.cbm, 0);
+      const fulfill = orderIn > 0 ? (orderOut / orderIn) * 100 : null;
+      const backlog = orderIn - orderOut;
+      const fulfillCbm = cbmIn > 0 ? (cbmOut / cbmIn) * 100 : null;
+      const backlogCbm = cbmIn - cbmOut;
+
+      const planSum = summarizePlanLoads(plan);
+      const slaSum = summarizeSla(slaRows);
+      const tgt = state.slaTarget;
+
+      const slaPct = slaSum.slaAll.pct;
+      const otifPct = slaSum.otAll.pct;
+      const isBacklogCbm = state.ringkasanMetric === 'backlog_cbm';
+
+      root.innerHTML = `
+        <div class="kpi-grid cols-4 tight">
+          ${kpiHtml('Order Masuk', fmtInt(orderIn), `${fmtInt(masuk.length)} baris List Detail`, { valCls: 'blue' })}
+          ${kpiHtml('Order Keluar', fmtInt(orderOut), `${fmtInt(keluar.length)} baris Shipped`, { valCls: 'orange' })}
+          ${kpiHtml('Fulfillment Rate', fmtPct(fulfill), 'Order Keluar / Order Masuk', {
+            valCls: fulfill === null ? '' : fulfill >= 95 ? 'ok' : 'bad',
+            state: fulfill === null ? null : { cls: fulfill >= 95 ? 'ok' : 'bad', text: fulfill >= 95 ? 'Tercapai' : 'Di bawah 95%' }
+          })}
+          ${kpiHtml('Backlog Order', fmtInt(backlog), 'Order Masuk − Order Keluar', { valCls: backlog > 0 ? 'orange' : 'ok' })}
+        </div>
+
+        <div class="kpi-grid cols-3 tight">
+          ${kpiHtml('CBM Masuk', fmtDec(cbmIn, 1), 'Total kubikasi masuk', { valCls: 'blue' })}
+          ${kpiHtml('CBM Keluar', fmtDec(cbmOut, 1), 'Total kubikasi shipped', { valCls: 'orange' })}
+          ${kpiHtml('Backlog CBM', fmtDec(Math.abs(backlogCbm) < 0.05 ? 0 : backlogCbm, 1), fulfillCbm !== null ? `CBM Masuk − CBM Keluar · Fill ${fmtPct(fulfillCbm)}` : 'CBM Masuk − CBM Keluar', {
+            valCls: backlogCbm > 0 ? 'orange' : 'ok'
+          })}
+        </div>
+
+        <div class="kpi-grid cols-4">
+          ${kpiHtml('Rata-rata OLF', fmtPct(planSum.avgOlf), `${fmtInt(planSum.uniqueSiCount)} LC / SI unik`)}
+          ${kpiHtml('Rata-rata Open–Close', fmtDuration(planSum.avgDur), `${fmtInt(planSum.validDurCount)} LC valid (jam:menit)`)}
+          ${kpiHtml('SLA %', fmtPct(slaPct), `DK ${fmtPct(slaSum.slaDk.pct)} · LK ${fmtPct(slaSum.slaLk.pct)}`, {
+            valCls: slaPct === null ? '' : slaPct >= tgt ? 'ok' : 'bad',
+            state: slaPct === null ? null : { cls: slaPct >= tgt ? 'ok' : 'bad', text: slaPct >= tgt ? 'Tercapai' : 'Di bawah target' }
+          })}
+          ${kpiHtml('OTIF %', fmtPct(otifPct), `DK ${fmtPct(slaSum.otDk.pct)} · LK ${fmtPct(slaSum.otLk.pct)}`, {
+            valCls: otifPct === null ? '' : otifPct >= tgt ? 'ok' : 'bad',
+            state: otifPct === null ? null : { cls: otifPct >= tgt ? 'ok' : 'bad', text: otifPct >= tgt ? 'Tercapai' : 'Di bawah target' }
+          })}
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">${isBacklogCbm ? 'Tren Backlog CBM' : 'Tren Demand Order Masuk vs Keluar'}</h2>
+              <p class="card-sub">${isBacklogCbm ? 'Selisih CBM Masuk − CBM Keluar' : 'Perbandingan'} ${state.granularity === 'day' ? 'Per Hari' : 'Per Minggu (Senin–Minggu)'} · DC Jababeka</p>
+            </div>
+            <div class="seg" id="ringkasan-metric-seg">
+              <button data-rm="order" class="${state.ringkasanMetric==='order'?'active':''}">Order</button>
+              <button data-rm="cbm" class="${state.ringkasanMetric==='cbm'?'active':''}">CBM</button>
+              <button data-rm="backlog_cbm" class="${state.ringkasanMetric==='backlog_cbm'?'active':''}">Backlog CBM</button>
+            </div>
+          </div>
+          <div class="chart-box tall"><canvas id="ch-ringkasan-trend"></canvas></div>
+        </div>
+      `;
+
+      document.querySelectorAll('#ringkasan-metric-seg button').forEach((b) => {
+        b.onclick = () => { state.ringkasanMetric = b.dataset.rm; renderRingkasan(root); };
+      });
+
+      // Build combined trend buckets
+      const map = new Map();
+      const add = (rows, field) => {
+        for (const r of rows) {
+          if (!r.date) continue;
+          const b = bucketOf(r.date, state.granularity);
+          if (!map.has(b.key)) map.set(b.key, { label: b.label, inO: 0, outO: 0, inC: 0, outC: 0 });
+          const item = map.get(b.key);
+          if (field === 'in') { item.inO += r.orderQty; item.inC += r.cbm; }
+          else { item.outO += r.orderQty; item.outC += r.cbm; }
+        }
+      };
+      add(masuk, 'in');
+      add(keluar, 'out');
+      const keys = Array.from(map.keys()).sort();
+      const isOrder = state.ringkasanMetric === 'order';
+      const backlogData = keys.map((k) => +(map.get(k).inC - map.get(k).outC).toFixed(2));
+      makeChart('ch-ringkasan-trend', {
+        type: 'bar',
+        data: {
+          labels: keys.map((k) => map.get(k).label),
+          datasets: isBacklogCbm
+            ? [{
+                label: 'Backlog CBM (Masuk − Keluar)',
+                data: backlogData,
+                backgroundColor: backlogData.map((v) => v > 0 ? 'rgba(249,115,22,0.88)' : 'rgba(16,185,129,0.85)'),
+                borderRadius: 4,
+              }]
+            : [
+                { label: isOrder ? 'Order Masuk' : 'CBM Masuk', data: keys.map((k) => isOrder ? map.get(k).inO : +map.get(k).inC.toFixed(2)), backgroundColor: 'rgba(37,99,235,0.85)', borderRadius: 4 },
+                { label: isOrder ? 'Order Keluar' : 'CBM Keluar', data: keys.map((k) => isOrder ? map.get(k).outO : +map.get(k).outC.toFixed(2)), backgroundColor: 'rgba(249,115,22,0.88)', borderRadius: 4 },
+              ],
+        },
+      });
+    }
+
+    // ==================== HELPER: GROUP SUM ====================
+    function groupSum(rows, keyFn, valFn) {
+      const m = new Map();
+      for (const r of rows) {
+        const k = keyFn(r);
+        m.set(k, (m.get(k) || 0) + valFn(r));
+      }
+      return Array.from(m.entries()).sort((a,b) => b[1] - a[1]);
+    }
+
+    // ==================== VIEW B & C: DEMAND ORDER MASUK / KELUAR ====================
+    function renderOrderPage(root, kind) {
+      const isMasuk = kind === 'masuk';
+      const rows = getFilteredOrders(kind);
+      const otherRows = !isMasuk ? getFilteredOrders('masuk') : [];
+
+      const totOrder = rows.reduce((a,r) => a + r.orderQty, 0);
+      const totExt = rows.reduce((a,r) => a + r.extQty, 0);
+      const totCbm = rows.reduce((a,r) => a + r.cbm, 0);
+      const stores = new Set(rows.map((r) => r.shipTo));
+      const days = new Set(rows.map((r) => r.dateISO).filter(Boolean));
+      const avgCbmDay = days.size > 0 ? totCbm / days.size : 0;
+
+      const dateColNote = !isMasuk
+        ? (state.headers.keluar.some((h) => normKey(h) === 'delivery date') ? 'Delivery Date' : 'Periode (Delivery Date tidak ada di sheet)')
+        : 'Periode';
+
+      root.innerHTML = `
+        <div class="kpi-grid cols-5">
+          ${kpiHtml(isMasuk ? 'Total Orderkey' : 'Total Order', fmtInt(totOrder), `${fmtInt(rows.length)} baris · ${dateColNote}`, { valCls: 'blue' })}
+          ${kpiHtml('Total Externorderkey', isMasuk || totExt > 0 ? fmtInt(totExt) : '—', isMasuk ? 'Kolom Total Externorderkey' : 'Kolom tidak tersedia di sheet')}
+          ${kpiHtml('Total CBM', fmtDec(totCbm, 1), 'Total kubikasi pengiriman', { valCls: 'orange' })}
+          ${kpiHtml('Jumlah Toko', fmtInt(stores.size), 'Unique Ship to')}
+          ${kpiHtml('Rata-rata CBM / Hari', fmtDec(avgCbmDay, 1), `Dari ${fmtInt(days.size)} hari aktif`)}
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Tren Order &amp; CBM (${state.granularity==='day'?'Per Hari':'Per Minggu'})</h3></div></div>
+            <div class="chart-box"><canvas id="ch-ord-trend"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Komposisi Type Order</h3></div></div>
+            <div class="chart-box"><canvas id="ch-ord-type"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">DK vs LK (Order)</h3></div></div>
+            <div class="chart-box sm"><canvas id="ch-ord-area"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Per Wilayah (Order)</h3></div></div>
+            <div class="chart-box sm"><canvas id="ch-ord-wilayah"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Per Cover (Order)</h3></div></div>
+            <div class="chart-box sm"><canvas id="ch-ord-cover"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3 class="card-title">Top 10 Toko (berdasarkan CBM)</h3></div></div>
+          <div class="chart-box"><canvas id="ch-ord-top10"></canvas></div>
+        </div>
+
+        ${!isMasuk ? `
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Perbandingan Masuk vs Keluar (${state.granularity==='day'?'Per Hari':'Per Minggu'})</h3></div></div>
+            <div class="chart-box"><canvas id="ch-cmp-trend"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Perbandingan Masuk vs Keluar per Wilayah</h3></div></div>
+            <div class="chart-box"><canvas id="ch-cmp-wilayah"></canvas></div>
+          </div>
+        </div>` : ''}
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Tabel Detail ${isMasuk ? 'Demand Order Masuk' : 'Demand Order Keluar'}</h3>
+              <p class="card-sub" id="tbl-ord-count"></p>
+            </div>
+            <div class="table-tools">
+              <input class="search-input" id="tbl-ord-search" type="search" placeholder="Cari toko, kota, wilayah..." value="${escHtml(state.tables[kind].q)}" />
+              <button class="btn-icon success" id="btn-ord-export">Export Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr id="tbl-ord-head">
+                  <th data-sk="dateMs">Tanggal</th>
+                  <th data-sk="shipTo">Ship to</th>
+                  <th data-sk="shipToName">Nama Toko</th>
+                  <th data-sk="city">City</th>
+                  <th data-sk="owner">Owner</th>
+                  <th data-sk="typeOrder">Type Order</th>
+                  <th data-sk="area">Area</th>
+                  <th data-sk="wilayah">Wilayah</th>
+                  <th data-sk="cover">Cover</th>
+                  <th data-sk="orderQty" class="num">${isMasuk?'Orderkey':'Total Order'}</th>
+                  ${isMasuk ? '<th data-sk="extQty" class="num">Externorderkey</th>' : ''}
+                  <th data-sk="cbm" class="num">CBM</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-ord-body"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <span id="tbl-ord-page"></span>
+            <div class="pager-btns">
+              <button class="btn-icon" id="tbl-ord-prev">Prev</button>
+              <button class="btn-icon" id="tbl-ord-next">Next</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Charts
+      const tMap = new Map();
+      for (const r of rows) {
+        if (!r.date) continue;
+        const b = bucketOf(r.date, state.granularity);
+        if (!tMap.has(b.key)) tMap.set(b.key, { label: b.label, o: 0, c: 0 });
+        const x = tMap.get(b.key); x.o += r.orderQty; x.c += r.cbm;
+      }
+      const tKeys = Array.from(tMap.keys()).sort();
+      makeChart('ch-ord-trend', {
+        type: 'bar',
+        data: {
+          labels: tKeys.map((k) => tMap.get(k).label),
+          datasets: [
+            { label: 'Order', data: tKeys.map((k) => tMap.get(k).o), backgroundColor: 'rgba(37,99,235,0.82)', yAxisID: 'y', borderRadius: 4 },
+            { label: 'CBM', data: tKeys.map((k) => +tMap.get(k).c.toFixed(1)), type: 'line', borderColor: '#f97316', backgroundColor: '#f97316', tension: 0.25, yAxisID: 'y1', borderWidth: 2 },
+          ],
+        },
+        options: {
+          scales: {
+            x: { ticks: { color: themeColors().muted, font: { size: 10.5 } }, grid: { display: false } },
+            y: { position: 'left', ticks: { color: themeColors().muted, font: { size: 10.5 } }, grid: { color: themeColors().grid } },
+            y1: { position: 'right', ticks: { color: '#f97316', font: { size: 10.5 } }, grid: { display: false } },
+          },
+        },
+      });
+
+      const byType = groupSum(rows, (r) => r.typeOrder, (r) => r.orderQty).slice(0, 8);
+      makeChart('ch-ord-type', {
+        type: 'doughnut',
+        data: {
+          labels: byType.map((x) => x[0]),
+          datasets: [{ data: byType.map((x) => x[1]), backgroundColor: ['#2563eb','#f97316','#059669','#0ea5e9','#8b5cf6','#eab308','#ec4899','#64748b'] }],
+        },
+      });
+
+      const byArea = groupSum(rows, (r) => r.area, (r) => r.orderQty);
+      makeChart('ch-ord-area', {
+        type: 'doughnut',
+        data: {
+          labels: byArea.map((x) => x[0]),
+          datasets: [{ data: byArea.map((x) => x[1]), backgroundColor: ['#2563eb','#f97316','#64748b','#059669'] }],
+        },
+      });
+
+      const byWil = groupSum(rows, (r) => r.wilayah, (r) => r.orderQty).slice(0, 10);
+      makeChart('ch-ord-wilayah', {
+        type: 'bar',
+        data: { labels: byWil.map((x) => x[0]), datasets: [{ label: 'Order', data: byWil.map((x) => x[1]), backgroundColor: '#2563eb', borderRadius: 4 }] },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+      });
+
+      const byCov = groupSum(rows, (r) => r.cover, (r) => r.orderQty).slice(0, 10);
+      makeChart('ch-ord-cover', {
+        type: 'bar',
+        data: { labels: byCov.map((x) => x[0]), datasets: [{ label: 'Order', data: byCov.map((x) => x[1]), backgroundColor: '#f97316', borderRadius: 4 }] },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+      });
+
+      const top10 = groupSum(rows, (r) => r.shipToName, (r) => r.cbm).slice(0, 10);
+      makeChart('ch-ord-top10', {
+        type: 'bar',
+        data: { labels: top10.map((x) => x[0].length > 26 ? x[0].slice(0,25)+'…' : x[0]), datasets: [{ label: 'CBM', data: top10.map((x) => +x[1].toFixed(2)), backgroundColor: '#2563eb', borderRadius: 4 }] },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+      });
+
+      if (!isMasuk) {
+        const cmpMap = new Map();
+        const addCmp = (arr, kField) => {
+          for (const r of arr) {
+            if (!r.date) continue;
+            const b = bucketOf(r.date, state.granularity);
+            if (!cmpMap.has(b.key)) cmpMap.set(b.key, { label: b.label, inO: 0, outO: 0 });
+            cmpMap.get(b.key)[kField] += r.orderQty;
+          }
+        };
+        addCmp(otherRows, 'inO');
+        addCmp(rows, 'outO');
+        const cKeys = Array.from(cmpMap.keys()).sort();
+        makeChart('ch-cmp-trend', {
+          type: 'bar',
+          data: {
+            labels: cKeys.map((k) => cmpMap.get(k).label),
+            datasets: [
+              { label: 'Masuk', data: cKeys.map((k) => cmpMap.get(k).inO), backgroundColor: '#2563eb', borderRadius: 4 },
+              { label: 'Keluar', data: cKeys.map((k) => cmpMap.get(k).outO), backgroundColor: '#f97316', borderRadius: 4 },
+            ],
+          },
+        });
+
+        const wMap = new Map();
+        for (const r of otherRows) {
+          if (!wMap.has(r.wilayah)) wMap.set(r.wilayah, { inO: 0, outO: 0 });
+          wMap.get(r.wilayah).inO += r.orderQty;
+        }
+        for (const r of rows) {
+          if (!wMap.has(r.wilayah)) wMap.set(r.wilayah, { inO: 0, outO: 0 });
+          wMap.get(r.wilayah).outO += r.orderQty;
+        }
+        const wSorted = Array.from(wMap.entries()).sort((a,b) => (b[1].inO+b[1].outO) - (a[1].inO+a[1].outO)).slice(0, 10);
+        makeChart('ch-cmp-wilayah', {
+          type: 'bar',
+          data: {
+            labels: wSorted.map((x) => x[0]),
+            datasets: [
+              { label: 'Masuk', data: wSorted.map((x) => x[1].inO), backgroundColor: '#2563eb', borderRadius: 4 },
+              { label: 'Keluar', data: wSorted.map((x) => x[1].outO), backgroundColor: '#f97316', borderRadius: 4 },
+            ],
+          },
+        });
+      }
+
+      // Table rendering + search + sort + pagination + Excel export
+      const tState = state.tables[kind];
+      function drawTable() {
+        const q = tState.q.trim().toLowerCase();
+        const filtered = q ? rows.filter((r) => `${r.shipTo} ${r.shipToName} ${r.city} ${r.owner} ${r.typeOrder} ${r.wilayah} ${r.cover} ${r.dateLabel}`.toLowerCase().includes(q)) : rows;
+        const dir = tState.sortDir === 'asc' ? 1 : -1;
+        const sk = tState.sortKey;
+        const sorted = [...filtered].sort((a,b) => {
+          const av = a[sk], bv = b[sk];
+          if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+          return String(av ?? '').localeCompare(String(bv ?? ''), 'id') * dir;
+        });
+        const totalPages = Math.max(1, Math.ceil(sorted.length / tState.size));
+        if (tState.page > totalPages) tState.page = totalPages;
+        const slice = sorted.slice((tState.page - 1) * tState.size, tState.page * tState.size);
+
+        document.getElementById('tbl-ord-count').textContent = `Menampilkan ${fmtInt(filtered.length)} baris`;
+        document.getElementById('tbl-ord-page').textContent = `Halaman ${tState.page} / ${totalPages}`;
+        document.getElementById('tbl-ord-prev').disabled = tState.page <= 1;
+        document.getElementById('tbl-ord-next').disabled = tState.page >= totalPages;
+        document.getElementById('tbl-ord-body').innerHTML = slice.length
+          ? slice.map((r) => `<tr>
+              <td class="mono">${escHtml(r.dateLabel)}</td>
+              <td class="mono">${escHtml(r.shipTo)}</td>
+              <td title="${escHtml(r.shipToName)}">${escHtml(r.shipToName)}</td>
+              <td>${escHtml(r.city)}</td>
+              <td>${escHtml(r.owner)}</td>
+              <td>${escHtml(r.typeOrder)}</td>
+              <td>${escHtml(r.area)}</td>
+              <td>${escHtml(r.wilayah)}</td>
+              <td>${escHtml(r.cover)}</td>
+              <td class="num">${fmtInt(r.orderQty)}</td>
+              ${isMasuk ? `<td class="num">${fmtInt(r.extQty)}</td>` : ''}
+              <td class="num">${fmtDec(r.cbm, 2)}</td>
+            </tr>`).join('')
+          : `<tr><td colspan="${isMasuk?12:11}" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada data sesuai filter.</td></tr>`;
+
+        document.getElementById('btn-ord-export').onclick = () => {
+          exportToExcel(
+            sorted.map((r) => {
+              const o = {
+                Tanggal: r.dateLabel, 'Ship to': r.shipTo, 'Ship to Name': r.shipToName,
+                City: r.city, Owner: r.owner, 'Type Order': r.typeOrder, Area: r.area,
+                Wilayah: r.wilayah, Cover: r.cover,
+              };
+              if (isMasuk) { o['Total Orderkey'] = r.orderQty; o['Total Externorderkey'] = r.extQty; }
+              else { o['Total Order'] = r.orderQty; }
+              o.CBM = +r.cbm.toFixed(4);
+              return o;
+            }),
+            isMasuk ? 'DCJ_Demand_Order_Masuk' : 'DCJ_Demand_Order_Keluar',
+            isMasuk ? 'Order Masuk' : 'Order Keluar'
+          );
+        };
+      }
+      drawTable();
+      document.getElementById('tbl-ord-search').oninput = (e) => { tState.q = e.target.value; tState.page = 1; drawTable(); };
+      document.getElementById('tbl-ord-prev').onclick = () => { tState.page = Math.max(1, tState.page - 1); drawTable(); };
+      document.getElementById('tbl-ord-next').onclick = () => { tState.page++; drawTable(); };
+      document.querySelectorAll('#tbl-ord-head th').forEach((th) => {
+        th.onclick = () => {
+          const sk = th.dataset.sk;
+          if (tState.sortKey === sk) tState.sortDir = tState.sortDir === 'asc' ? 'desc' : 'asc';
+          else { tState.sortKey = sk; tState.sortDir = 'desc'; }
+          drawTable();
+        };
+      });
+    }
+
+    // Helper gabungan Store / Tujuan (BB, BC, BD)
+    function formatPlanStores(r) {
+      return [r.tujuan1, r.tujuan2, r.tujuan3].filter(Boolean).join(' · ') || '—';
+    }
+    function closeLcDetailModal() {
+      const m = document.getElementById('lc-detail-modal');
+      m.classList.remove('open');
+      m.setAttribute('aria-hidden', 'true');
+    }
+    function openLcDetailModal(title, subtitle, list) {
+      const modal = document.getElementById('lc-detail-modal');
+      const items = [...list].sort((a,b) => (b.cbm - a.cbm) || (b.dateMs - a.dateMs));
+      const lcCnt = items.length;
+      const sumOrd = items.reduce((a,r) => a + r.totalOrder, 0);
+      const sumCase = items.reduce((a,r) => a + r.totalCase, 0);
+      const sumCbm = items.reduce((a,r) => a + r.cbm, 0);
+
+      document.getElementById('lc-modal-title').textContent = title;
+      document.getElementById('lc-modal-sub').textContent = subtitle;
+      document.getElementById('lc-modal-sum').innerHTML = `
+        <div class="lc-sum-item"><span class="lc-sum-label">Jumlah LC</span><span class="lc-sum-val">${fmtInt(lcCnt)}</span><span class="lc-sum-sub">Unik (Kolom A)</span></div>
+        <div class="lc-sum-item"><span class="lc-sum-label">Order (S)</span><span class="lc-sum-val">${fmtInt(sumOrd)}</span><span class="lc-sum-sub">Rata-rata ${lcCnt ? fmtDec(sumOrd / lcCnt, 1) : '—'} / LC</span></div>
+        <div class="lc-sum-item"><span class="lc-sum-label">Case ID (W)</span><span class="lc-sum-val">${fmtInt(sumCase)}</span><span class="lc-sum-sub">Rata-rata ${lcCnt ? fmtDec(sumCase / lcCnt, 1) : '—'} / LC</span></div>
+        <div class="lc-sum-item"><span class="lc-sum-label">CBM (X)</span><span class="lc-sum-val">${fmtDec(sumCbm, 1)}</span><span class="lc-sum-sub">Rata-rata ${lcCnt ? fmtDec(sumCbm / lcCnt, 2) : '—'} / LC</span></div>
+      `;
+
+      const searchEl = document.getElementById('lc-modal-search');
+      searchEl.value = '';
+      const renderRows = () => {
+        const q = searchEl.value.trim().toLowerCase();
+        const filtered = q
+          ? items.filter((r) => `${r.siNumber} ${r.bu} ${formatPlanStores(r)} ${r.nopol} ${r.type} ${r.jalur} ${r.dateLabel}`.toLowerCase().includes(q))
+          : items;
+        document.getElementById('lc-modal-count').textContent = `${fmtInt(filtered.length)} LC`;
+        document.getElementById('lc-modal-tbody').innerHTML = filtered.length
+          ? filtered.map((r) => `<tr>
+              <td class="mono">${escHtml(r.siNumber)}</td>
+              <td class="mono">${escHtml(r.dateLabel)}</td>
+              <td>${escHtml(r.bu === 'TIDAK DIKETAHUI' ? '—' : r.bu)}</td>
+              <td title="${escHtml(formatPlanStores(r))}">${escHtml(formatPlanStores(r))}</td>
+              <td class="mono">${escHtml(r.nopol)}</td>
+              <td>${escHtml(r.type)}</td>
+              <td class="num">${fmtInt(r.totalOrder)}</td>
+              <td class="num">${fmtInt(r.totalCase)}</td>
+              <td class="num" style="font-weight:600;">${fmtDec(r.cbm, 2)}</td>
+              <td class="num ${r.util === null ? '' : r.util > 90 ? 'ok' : r.util >= 70 ? 'warn' : 'bad'}">${fmtPct(r.util, 2)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="10" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada data sesuai pencarian.</td></tr>';
+
+        document.getElementById('lc-modal-export').onclick = () => {
+          exportToExcel(
+            filtered.map((r) => ({
+              'LC / SI (A)': r.siNumber,
+              'Tanggal Kirim (Q)': r.dateLabel,
+              'BU (BA)': r.bu === 'TIDAK DIKETAHUI' ? '' : r.bu,
+              'Store / Tujuan (BB-BD)': formatPlanStores(r) === '—' ? '' : formatPlanStores(r),
+              'No. Armada (E)': r.nopol,
+              'Type Armada (F)': r.type,
+              'Jalur City (L)': r.jalur,
+              'Order (S)': r.totalOrder,
+              'Case ID (W)': r.totalCase,
+              'CBM (X)': +r.cbm.toFixed(2),
+              'OLF % (O)': r.util !== null ? +r.util.toFixed(2) : '-',
+            })),
+            'DCJ_Detail_LC',
+            'Detail LC'
+          );
+        };
+      };
+      searchEl.oninput = renderRows;
+      renderRows();
+      modal.classList.add('open');
+      modal.setAttribute('aria-hidden', 'false');
+    }
+
+    // ==================== VIEW D: PLAN KIRIM & ARMADA ====================
+    function renderPlan(root) {
+      const rawRows = getFilteredPlan();
+      const s = summarizePlanLoads(rawRows);
+      const rows = s.loads; // Deduplicated strictly per unique LC / SI (kolom A)
+
+      const totOrder = rows.reduce((a,r) => a + r.totalOrder, 0);
+      const totCase = rows.reduce((a,r) => a + r.totalCase, 0);
+      const totCbm = rows.reduce((a,r) => a + r.cbm, 0);
+      const avgOrdLc = rows.length > 0 ? totOrder / rows.length : null;
+      const avgCaseLc = rows.length > 0 ? totCase / rows.length : null;
+      const avgCbmLc = rows.length > 0 ? totCbm / rows.length : null;
+
+      const uniqueNopol = new Set(rows.map((r) => r.nopol).filter((v) => v && v !== 'Tidak diketahui')).size;
+      const uniqueType = new Set(rows.map((r) => r.type).filter((v) => v && v !== 'TIDAK DIKETAHUI')).size;
+      const uniqueJalur = new Set(rows.map((r) => r.jalur).filter((v) => v && v !== 'TIDAK DIKETAHUI')).size;
+      const dropTotal = s.multidropCount + s.singledropCount;
+      const multidropPct = dropTotal > 0 ? (s.multidropCount / dropTotal) * 100 : null;
+
+      // Rekap rata-rata per LC berdasarkan periode aktif (Per Hari / Per Minggu)
+      const perMap = new Map();
+      for (const r of rows) {
+        if (!r.date) continue;
+        const b = bucketOf(r.date, state.granularity);
+        if (!perMap.has(b.key)) perMap.set(b.key, { key: b.key, label: b.label, items: [], ord: 0, cas: 0, cbm: 0 });
+        const g = perMap.get(b.key);
+        g.items.push(r);
+        g.ord += r.totalOrder;
+        g.cas += r.totalCase;
+        g.cbm += r.cbm;
+      }
+      const periodStats = Array.from(perMap.values()).sort((a,b) => a.key.localeCompare(b.key));
+      const topCbmRows = [...rows].sort((a,b) => b.cbm - a.cbm).slice(0, 15);
+      const top10Cbm = topCbmRows.slice(0, 10);
+
+      // Rekap per Store (TUJUAN 1-3: BB, BC, BD) & deteksi >= 2 armada (LC) dalam sehari
+      const isStoreST = (name) => /\bST\b/i.test(name);
+      const storeMap = new Map();
+      const storeDayAll = [];
+      const multiPeriodMap = new Map();
+
+      for (const r of rows) {
+        const stores = [...new Set([r.tujuan1, r.tujuan2, r.tujuan3].filter(Boolean))];
+        for (const st of stores) {
+          if (state.planStoreOnlyST && !isStoreST(st)) continue;
+          if (!storeMap.has(st)) {
+            storeMap.set(st, { name: st, items: [], totalCbm: 0, totalOrder: 0, totalCase: 0, dayMap: new Map() });
+          }
+          const sm = storeMap.get(st);
+          sm.items.push(r);
+          sm.totalCbm += r.cbm;
+          sm.totalOrder += r.totalOrder;
+          sm.totalCase += r.totalCase;
+          const dk = r.dateISO || 'unknown';
+          if (!sm.dayMap.has(dk)) {
+            sm.dayMap.set(dk, { dateISO: dk, date: r.date, dateLabel: r.dateLabel, dateMs: r.dateMs, items: [], cbm: 0, ord: 0, cas: 0 });
+          }
+          const dm = sm.dayMap.get(dk);
+          dm.items.push(r);
+          dm.cbm += r.cbm;
+          dm.ord += r.totalOrder;
+          dm.cas += r.totalCase;
+        }
+      }
+
+      const storeStats = Array.from(storeMap.values()).map((sm) => {
+        const days = Array.from(sm.dayMap.values());
+        let multiDays = 0;
+        let maxPerDay = 0;
+        for (const d of days) {
+          if (d.items.length > maxPerDay) maxPerDay = d.items.length;
+          if (d.items.length >= 2) {
+            multiDays++;
+            const nopols = [...new Set(d.items.map((x) => x.nopol).filter((v) => v && v !== 'Tidak diketahui'))];
+            const b = d.date ? bucketOf(d.date, state.granularity) : null;
+            const ev = {
+              store: sm.name,
+              dateISO: d.dateISO,
+              dateLabel: d.dateLabel,
+              dateMs: d.dateMs,
+              items: d.items,
+              lcCount: d.items.length,
+              nopolList: nopols.join(', ') || '—',
+              cbm: d.cbm,
+              ord: d.ord,
+              cas: d.cas,
+              periodKey: b ? b.key : 'unknown',
+              periodLabel: b ? b.label : 'Tidak diketahui',
+            };
+            storeDayAll.push(ev);
+            if (b) {
+              if (!multiPeriodMap.has(b.key)) multiPeriodMap.set(b.key, { key: b.key, label: b.label, eventCount: 0, storeSet: new Set(), lcMap: new Map() });
+              const mp = multiPeriodMap.get(b.key);
+              mp.eventCount++;
+              mp.storeSet.add(sm.name);
+              for (const x of d.items) mp.lcMap.set(x.siKey, x);
+            }
+          }
+        }
+        return {
+          ...sm,
+          lcCount: sm.items.length,
+          activeDays: days.length,
+          multiDays,
+          maxPerDay,
+          avgPerDay: days.length > 0 ? sm.items.length / days.length : 0,
+        };
+      }).sort((a,b) => b.totalCbm - a.totalCbm);
+
+      const top10Stores = storeStats.slice(0, 10);
+      const multiEvents = storeDayAll.sort((a,b) => (b.lcCount - a.lcCount) || (b.cbm - a.cbm) || (b.dateMs - a.dateMs));
+      const multiPeriodStats = Array.from(multiPeriodMap.values()).sort((a,b) => a.key.localeCompare(b.key));
+      const uniqueMultiStores = new Set(multiEvents.map((e) => e.store)).size;
+
+      const clickKpi = (id, label, val, sub, cls) => `
+        <div class="kpi-card clickable" id="${id}" title="Klik untuk melihat detail LC, Store, Order, Case ID & CBM">
+          <div class="kpi-top"><span class="kpi-label">${escHtml(label)}</span><span class="kpi-state link">Detail ▸</span></div>
+          <div class="kpi-val ${cls || ''}">${escHtml(val)}</div>
+          <div class="kpi-sub" title="${escHtml(sub)}">${escHtml(sub)}</div>
+        </div>
+      `;
+
+      root.innerHTML = `
+        ${s.conflictCount > 0 ? `<div class="banner warn"><strong>Peringatan: ${s.conflictCount} LC / SI memiliki nilai % Utilization berbeda antar baris duplikat</strong>${escHtml(s.conflictItems.slice(0,5).join(' · '))}${s.conflictCount > 5 ? ` … (+${s.conflictCount-5} lainnya)` : ''}</div>` : ''}
+
+        <div class="kpi-grid cols-4 tight">
+          ${kpiHtml('Jumlah LC / SI', fmtInt(s.uniqueSiCount), `${fmtInt(s.multidropCount)} Multidrop · ${fmtInt(s.singledropCount)} Single Drop`, { valCls: 'blue' })}
+          ${kpiHtml('Total Order', fmtInt(totOrder), 'Kolom S (TOTAL ORDER) per LC / SI')}
+          ${kpiHtml('Total Case ID', fmtInt(totCase), 'Kolom W (TOTAL CASE ID) per LC / SI')}
+          ${kpiHtml('Total CBM', fmtDec(totCbm, 1), 'Kolom X (CBM) per LC / SI', { valCls: 'orange' })}
+        </div>
+
+        <div class="kpi-grid cols-4 tight">
+          ${clickKpi('kpi-avg-ord-lc', 'Rata-rata Order / LC', fmtDec(avgOrdLc, 1), `Klik untuk detail ${fmtInt(rows.length)} LC`, 'blue')}
+          ${clickKpi('kpi-avg-case-lc', 'Rata-rata Case ID / LC', fmtDec(avgCaseLc, 1), `Klik untuk detail ${fmtInt(rows.length)} LC`, '')}
+          ${clickKpi('kpi-avg-cbm-lc', 'Rata-rata CBM / LC', fmtDec(avgCbmLc, 2), `Klik untuk detail ${fmtInt(rows.length)} LC`, 'orange')}
+          ${kpiHtml('Rata-rata OLF', fmtPct(s.avgOlf), 'Kolom O (% Utilization) per LC / SI', {
+            valCls: s.avgOlf === null ? '' : s.avgOlf > 90 ? 'ok' : s.avgOlf >= 70 ? '' : 'bad',
+            state: s.avgOlf === null ? null : { cls: s.avgOlf > 90 ? 'ok' : s.avgOlf >= 70 ? 'warn' : 'bad', text: s.avgOlf > 90 ? 'Optimal' : s.avgOlf >= 70 ? 'Cukup' : 'Rendah' }
+          })}
+        </div>
+
+        <div class="kpi-grid cols-3">
+          ${kpiHtml('Rata-rata Lama Loading', fmtDuration(s.avgDur), `AY − AX · Min ${fmtDuration(s.minDur)} · Maks ${fmtDuration(s.maxDur)}`)}
+          ${kpiHtml('Rasio Multidrop', fmtPct(multidropPct), `${fmtInt(s.multidropCount)} Multidrop · ${fmtInt(s.singledropCount)} Single Drop`)}
+          ${kpiHtml('Armada Unik', fmtInt(uniqueNopol), `${fmtInt(uniqueType)} type armada · ${fmtInt(uniqueJalur)} jalur city`)}
+        </div>
+
+        <div class="banner info" style="margin-bottom:18px;">
+          Periode memakai <strong>Delivery Date (Kolom Q)</strong> (${state.granularity === 'day' ? 'Per Hari' : 'Per Minggu Senin–Minggu'}).
+          Lama loading (<strong>AY − AX</strong>) valid: <strong>${fmtInt(s.validDurCount)}</strong> LC · Kosong: <strong>${fmtInt(s.emptyDurCount)}</strong> · Data salah (negatif): <strong>${fmtInt(s.invalidDurCount)}</strong>${s.dupRowCount > 0 ? ` · Duplikat LC/SI digabung (dihitung 1): <strong>${fmtInt(s.dupRowCount)}</strong>` : ''}${state.planSkippedEmptySi > 0 ? ` · Baris LC kosong diabaikan: <strong>${fmtInt(state.planSkippedEmptySi)}</strong>` : ''}.
+        </div>
+
+        <!-- OLF Section -->
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Tren Utilisasi Armada / OLF (%)</h3><p class="card-sub">Kolom O (% Utilization), unik per LC / SI</p></div></div>
+            <div class="chart-box"><canvas id="ch-plan-olf-trend"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Distribusi OLF Armada</h3><p class="card-sub">&lt;70% Rendah · 70–90% Cukup · &gt;90% Optimal</p></div></div>
+            <div class="chart-box"><canvas id="ch-plan-olf-dist"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Rata-rata OLF per Type Armada (Kolom F)</h3></div></div>
+            <div class="chart-box sm"><canvas id="ch-plan-olf-type"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Multidrop vs Single Drop (Kolom BE)</h3></div></div>
+            <div class="chart-box sm"><canvas id="ch-plan-drop"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Top 12 Jalur City Tujuan (Kolom L)</h3><p class="card-sub">Berdasarkan jumlah LC / SI</p></div></div>
+            <div class="chart-box sm"><canvas id="ch-plan-jalur"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Rata-rata Lama Loading per Type Armada</h3><p class="card-sub">Kolom AY − AX (jam)</p></div></div>
+            <div class="chart-box sm"><canvas id="ch-plan-dur-type"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Top 10 LC dengan CBM Terbesar (Kolom X)</h3><p class="card-sub">Klik batang grafik untuk melihat detail LC &amp; store</p></div></div>
+            <div class="chart-box sm"><canvas id="ch-plan-top-cbm"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Komposisi LC per BU (Kolom BA)</h3><p class="card-sub">Berdasarkan jumlah LC / SI unik</p></div></div>
+            <div class="chart-box sm"><canvas id="ch-plan-bu"></canvas></div>
+          </div>
+        </div>
+
+        <!-- Rata-rata OD, Case ID & CBM per LC sesuai Periode (klik untuk detail) -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Rata-rata Order (OD), Case ID &amp; CBM per LC (${state.granularity === 'day' ? 'Per Hari' : 'Per Minggu'})</h3>
+              <p class="card-sub">Klik baris periode untuk membuka detail LC, Store, Order, Case ID &amp; CBM</p>
+            </div>
+            <button class="btn-icon" id="btn-plan-all-lc-detail" type="button">Lihat Semua Detail LC</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Periode</th>
+                  <th class="num">Jumlah LC</th>
+                  <th class="num">Total Order</th>
+                  <th class="num">Avg Order / LC</th>
+                  <th class="num">Total Case ID</th>
+                  <th class="num">Avg Case ID / LC</th>
+                  <th class="num">Total CBM</th>
+                  <th class="num">Avg CBM / LC</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-plan-period-body">
+                ${periodStats.map((g, idx) => `<tr class="clickable-row" data-pidx="${idx}" title="Klik untuk melihat detail ${fmtInt(g.items.length)} LC pada periode ${escHtml(g.label)}">
+                  <td style="font-weight:600;color:var(--accent-blue);">${escHtml(g.label)}</td>
+                  <td class="num">${fmtInt(g.items.length)}</td>
+                  <td class="num">${fmtInt(g.ord)}</td>
+                  <td class="num" style="font-weight:600;">${fmtDec(g.ord / g.items.length, 1)}</td>
+                  <td class="num">${fmtInt(g.cas)}</td>
+                  <td class="num" style="font-weight:600;">${fmtDec(g.cas / g.items.length, 1)}</td>
+                  <td class="num">${fmtDec(g.cbm, 1)}</td>
+                  <td class="num orange" style="font-weight:600;">${fmtDec(g.cbm / g.items.length, 2)}</td>
+                </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada data sesuai filter periode.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Top 15 CBM Terbesar -->
+        <div class="card">
+          <div class="card-head"><div><h3 class="card-title">Daftar Top 15 LC dengan CBM Terbesar (Kolom X)</h3><p class="card-sub">Klik baris untuk melihat detail lengkap LC &amp; store</p></div></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>#</th><th>Tgl Kirim (Q)</th><th>LC / SI (A)</th><th>BU (BA)</th><th>Store / Tujuan (BB–BD)</th><th>No. Armada (E)</th><th>Type (F)</th><th class="num">Order (S)</th><th class="num">Case ID (W)</th><th class="num">CBM (X)</th><th class="num">OLF % (O)</th></tr></thead>
+              <tbody id="tbl-plan-topcbm-body">
+                ${topCbmRows.map((l, idx) => `<tr class="clickable-row" data-tidx="${idx}" title="Klik untuk melihat detail LC ${escHtml(l.siNumber)}">
+                  <td class="mono">${idx + 1}</td>
+                  <td class="mono">${escHtml(l.dateLabel)}</td>
+                  <td class="mono" style="color:var(--accent-blue);font-weight:600;">${escHtml(l.siNumber)}</td>
+                  <td>${escHtml(l.bu === 'TIDAK DIKETAHUI' ? '—' : l.bu)}</td>
+                  <td title="${escHtml(formatPlanStores(l))}">${escHtml(formatPlanStores(l))}</td>
+                  <td class="mono">${escHtml(l.nopol)}</td>
+                  <td>${escHtml(l.type)}</td>
+                  <td class="num">${fmtInt(l.totalOrder)}</td>
+                  <td class="num">${fmtInt(l.totalCase)}</td>
+                  <td class="num orange" style="font-weight:700;">${fmtDec(l.cbm, 2)}</td>
+                  <td class="num ${l.util === null ? '' : l.util > 90 ? 'ok' : l.util >= 70 ? 'warn' : 'bad'}">${fmtPct(l.util, 2)}</td>
+                </tr>`).join('') || '<tr><td colspan="11" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada data CBM.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Store CBM Terbesar & >= 2 Armada / Hari -->
+        <div class="card" style="padding:14px 18px;margin-bottom:14px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h3 class="card-title">Analisis Store — CBM Terbesar &amp; Kiriman ≥ 2 Armada / Hari</h3>
+              <p class="card-sub">Berdasarkan Tujuan 1–3 (Kolom BB–BD) · Untuk LC Multidrop dihitung dari total CBM LC yang menuju store tersebut · <strong>${fmtInt(multiEvents.length)}</strong> kejadian ≥ 2 armada/hari pada <strong>${fmtInt(uniqueMultiStores)}</strong> store</p>
+            </div>
+            <div class="seg" id="plan-store-scope-seg">
+              <button data-stscope="all" class="${!state.planStoreOnlyST ? 'active' : ''}">Semua Tujuan</button>
+              <button data-stscope="st" class="${state.planStoreOnlyST ? 'active' : ''}">Khusus Toko (ST)</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Top 10 Store dengan CBM Terbesar</h3><p class="card-sub">Klik batang untuk melihat detail LC store tersebut</p></div></div>
+            <div class="chart-box"><canvas id="ch-plan-top-store-cbm"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Store Dikirim ≥ 2 Armada / Hari (${state.granularity === 'day' ? 'Per Hari' : 'Per Minggu'})</h3><p class="card-sub">Jumlah kejadian (store-hari) · Klik batang untuk detail LC</p></div></div>
+            <div class="chart-box"><canvas id="ch-plan-store-multi"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Rekap Store — CBM Terbesar &amp; Frekuensi Armada</h3>
+              <p class="card-sub" id="tbl-plan-store-count"></p>
+            </div>
+            <div class="table-tools">
+              <input class="search-input" id="tbl-plan-store-search" type="search" placeholder="Cari nama store..." value="${escHtml(state.planStoreQ)}" />
+              <button class="btn-icon success" id="btn-plan-store-export" type="button">Export Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Nama Store (BB–BD)</th>
+                  <th class="num">Total CBM (LC)</th>
+                  <th class="num">Jumlah LC</th>
+                  <th class="num">Hari Kirim</th>
+                  <th class="num">Hari ≥ 2 Armada</th>
+                  <th class="num">Maks / Hari</th>
+                  <th class="num">Avg / Hari</th>
+                  <th class="num">Order (S)</th>
+                  <th class="num">Case ID (W)</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-plan-store-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Detail Store yang Dikirim ≥ 2 Armada dalam 1 Hari</h3>
+              <p class="card-sub" id="tbl-plan-multi-count"></p>
+            </div>
+            <div class="table-tools">
+              <input class="search-input" id="tbl-plan-multi-search" type="search" placeholder="Cari tanggal, store, nopol..." value="${escHtml(state.planMultiQ)}" />
+              <button class="btn-icon success" id="btn-plan-multi-export" type="button">Export Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tgl Kirim (Q)</th>
+                  <th>Nama Store (BB–BD)</th>
+                  <th class="num">Jml Armada (LC)</th>
+                  <th>Daftar No. Armada (E)</th>
+                  <th class="num">Total CBM (X)</th>
+                  <th class="num">Order (S)</th>
+                  <th class="num">Case ID (W)</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-plan-multi-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Low OLF Loads -->
+        <div class="card">
+          <div class="card-head"><div><h3 class="card-title">Daftar Armada OLF Rendah (&lt; 70%)</h3><p class="card-sub">${fmtInt(s.lowOlfLoads.length)} LC / SI unik terdeteksi di bawah 70%</p></div></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Tgl Kirim (Q)</th><th>LC / SI (A)</th><th>BU (BA)</th><th>No. Armada (E)</th><th>Type Armada (F)</th><th>Jalur City (L)</th><th>Keterangan (BE)</th><th class="num">OLF % (O)</th></tr></thead>
+              <tbody id="tbl-plan-lowolf-body">
+                ${s.lowOlfLoads.slice(0, 15).map((l, idx) => `<tr class="clickable-row" data-lidx="${idx}">
+                  <td class="mono">${escHtml(l.dateLabel)}</td>
+                  <td class="mono">${escHtml(l.siNumber)}</td>
+                  <td>${escHtml(l.bu === 'TIDAK DIKETAHUI' ? '—' : l.bu)}</td>
+                  <td class="mono">${escHtml(l.nopol)}</td>
+                  <td>${escHtml(l.type)}</td>
+                  <td>${escHtml(l.jalur)}</td>
+                  <td>${escHtml(l.keterangan === 'TIDAK DIKETAHUI' ? '—' : l.keterangan)}</td>
+                  <td class="num bad">${fmtPct(l.util, 2)}</td>
+                </tr>`).join('') || '<tr><td colspan="8" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada LC / SI dengan OLF rendah.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Detail Table -->
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h3 class="card-title">Tabel Detail Plan Kirim &amp; Armada</h3>
+              <p class="card-sub" id="tbl-plan-count"></p>
+            </div>
+            <div class="table-tools">
+              <input class="search-input" id="tbl-plan-search" type="search" placeholder="Cari LC/SI, BU, nopol, type, jalur, tujuan..." value="${escHtml(state.tables.plan.q)}" />
+              <button class="btn-icon success" id="btn-plan-export">Export Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr id="tbl-plan-head">
+                  <th data-sk="siNumber">LC / SI (A)</th>
+                  <th data-sk="dateMs">Tgl Kirim (Q)</th>
+                  <th data-sk="bu">BU (BA)</th>
+                  <th data-sk="nopol">No. Armada (E)</th>
+                  <th data-sk="type">Type Armada (F)</th>
+                  <th data-sk="jalur">Jalur City (L)</th>
+                  <th data-sk="tujuan1">Tujuan 1 (BB)</th>
+                  <th data-sk="tujuan2">Tujuan 2 (BC)</th>
+                  <th data-sk="tujuan3">Tujuan 3 (BD)</th>
+                  <th data-sk="keterangan">Keterangan (BE)</th>
+                  <th data-sk="totalOrder" class="num">Total Order (S)</th>
+                  <th data-sk="totalCase" class="num">Total Case ID (W)</th>
+                  <th data-sk="cbm" class="num">CBM (X)</th>
+                  <th data-sk="util" class="num">OLF % (O)</th>
+                  <th data-sk="openRaw">Open (AX)</th>
+                  <th data-sk="closeRaw">Close (AY)</th>
+                  <th data-sk="durMins" class="num">Lama Loading</th>
+                </tr>
+              </thead>
+              <tbody id="tbl-plan-body"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <span id="tbl-plan-page"></span>
+            <div class="pager-btns">
+              <button class="btn-icon" id="tbl-plan-prev">Prev</button>
+              <button class="btn-icon" id="tbl-plan-next">Next</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Bind clickable KPI cards & period rows -> detail modal
+      const activeRangeLabel = (state.filters.dateFrom || state.filters.dateTo)
+        ? `Periode ${state.filters.dateFrom || 'awal'} s/d ${state.filters.dateTo || 'akhir'}`
+        : (state.filters.week ? `Minggu terpilih` : 'Sesuai filter aktif');
+      const openAllDetail = (heading) => openLcDetailModal(heading, `${activeRangeLabel} · ${fmtInt(rows.length)} LC / SI unik`, rows);
+      document.getElementById('kpi-avg-ord-lc').onclick = () => openAllDetail('Detail Order (OD) per LC');
+      document.getElementById('kpi-avg-case-lc').onclick = () => openAllDetail('Detail Case ID per LC');
+      document.getElementById('kpi-avg-cbm-lc').onclick = () => openAllDetail('Detail CBM per LC');
+      document.getElementById('btn-plan-all-lc-detail').onclick = () => openAllDetail('Detail Semua LC sesuai Periode');
+
+      document.querySelectorAll('#tbl-plan-period-body tr[data-pidx]').forEach((tr) => {
+        tr.onclick = () => {
+          const g = periodStats[Number(tr.dataset.pidx)];
+          if (g) openLcDetailModal(`Detail LC — ${g.label}`, `${fmtInt(g.items.length)} LC / SI unik · Order, Case ID & CBM`, g.items);
+        };
+      });
+      document.querySelectorAll('#tbl-plan-topcbm-body tr[data-tidx]').forEach((tr) => {
+        tr.onclick = () => {
+          const item = topCbmRows[Number(tr.dataset.tidx)];
+          if (item) openLcDetailModal(`Detail LC ${item.siNumber}`, `${item.dateLabel} · CBM ${fmtDec(item.cbm, 2)}`, [item]);
+        };
+      });
+      document.querySelectorAll('#tbl-plan-lowolf-body tr[data-lidx]').forEach((tr) => {
+        tr.onclick = () => {
+          const item = s.lowOlfLoads[Number(tr.dataset.lidx)];
+          if (item) openLcDetailModal(`Detail LC ${item.siNumber}`, `${item.dateLabel} · OLF ${fmtPct(item.util, 2)}`, [item]);
+        };
+      });
+
+      // Helper for avg per key over deduplicated LC / SI
+      const avgLoadBy = (keyFn, valFn) => {
+        const m = new Map();
+        for (const l of s.loads) {
+          const v = valFn(l);
+          if (v === null) continue;
+          const k = keyFn(l);
+          if (!m.has(k)) m.set(k, { sum: 0, cnt: 0 });
+          const x = m.get(k); x.sum += v; x.cnt++;
+        }
+        return Array.from(m.entries()).map(([k, x]) => [k, x.sum / x.cnt, x.cnt]).sort((a,b) => b[1] - a[1]);
+      };
+
+      // OLF Trend
+      const pMap = new Map();
+      for (const l of s.loads) {
+        if (!l.date) continue;
+        const b = bucketOf(l.date, state.granularity);
+        if (!pMap.has(b.key)) pMap.set(b.key, { label: b.label, oSum: 0, oCnt: 0 });
+        const x = pMap.get(b.key);
+        if (l.util !== null) { x.oSum += l.util; x.oCnt++; }
+      }
+      const pKeys = Array.from(pMap.keys()).sort();
+      makeChart('ch-plan-olf-trend', {
+        type: 'line',
+        data: {
+          labels: pKeys.map((k) => pMap.get(k).label),
+          datasets: [{ label: 'Rata-rata OLF %', data: pKeys.map((k) => pMap.get(k).oCnt ? +(pMap.get(k).oSum / pMap.get(k).oCnt).toFixed(2) : null), borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,0.12)', fill: true, tension: 0.25, spanGaps: true }],
+        },
+      });
+      makeChart('ch-plan-olf-dist', {
+        type: 'doughnut',
+        data: {
+          labels: [`Rendah (<70%): ${s.lowOlf}`, `Cukup (70–90%): ${s.midOlf}`, `Optimal (>90%): ${s.highOlf}`],
+          datasets: [{ data: [s.lowOlf, s.midOlf, s.highOlf], backgroundColor: ['#dc2626', '#f97316', '#059669'] }],
+        },
+      });
+
+      const olfType = avgLoadBy((l) => l.type, (l) => l.util).slice(0, 10);
+      makeChart('ch-plan-olf-type', {
+        type: 'bar',
+        data: { labels: olfType.map((x) => x[0]), datasets: [{ label: 'OLF %', data: olfType.map((x) => +x[1].toFixed(1)), backgroundColor: olfType.map((x) => x[1] > 90 ? '#059669' : x[1] >= 70 ? '#f97316' : '#dc2626'), borderRadius: 4 }] },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+      });
+
+      const byDrop = groupSum(rows, (r) => r.keterangan === 'TIDAK DIKETAHUI' ? 'Tidak diketahui' : r.keterangan, () => 1);
+      makeChart('ch-plan-drop', {
+        type: 'doughnut',
+        data: {
+          labels: byDrop.map((x) => `${x[0]} (${fmtInt(x[1])})`),
+          datasets: [{ data: byDrop.map((x) => x[1]), backgroundColor: byDrop.map((x) => x[0].includes('MULTI') ? '#f97316' : x[0].includes('SINGLE') ? '#2563eb' : '#94a3b8') }],
+        },
+      });
+
+      const byJalur = groupSum(rows, (r) => r.jalur, () => 1).slice(0, 12);
+      makeChart('ch-plan-jalur', {
+        type: 'bar',
+        data: { labels: byJalur.map((x) => x[0]), datasets: [{ label: 'Jumlah LC / SI', data: byJalur.map((x) => x[1]), backgroundColor: '#2563eb', borderRadius: 4 }] },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+      });
+
+      const durType = avgLoadBy((l) => l.type, (l) => l.durStatus === 'ok' ? l.durMins / 60 : null).slice(0, 10);
+      makeChart('ch-plan-dur-type', {
+        type: 'bar',
+        data: { labels: durType.map((x) => x[0]), datasets: [{ label: 'Jam', data: durType.map((x) => +x[1].toFixed(2)), backgroundColor: '#f97316', borderRadius: 4 }] },
+        options: { indexAxis: 'y', plugins: { legend: { display: false } } },
+      });
+
+      makeChart('ch-plan-top-cbm', {
+        type: 'bar',
+        data: {
+          labels: top10Cbm.map((r) => `${r.siNumber} (${r.bu === 'TIDAK DIKETAHUI' ? '-' : r.bu})`),
+          datasets: [{ label: 'CBM (X)', data: top10Cbm.map((r) => +r.cbm.toFixed(2)), backgroundColor: '#f97316', borderRadius: 4 }],
+        },
+        options: {
+          indexAxis: 'y',
+          plugins: { legend: { display: false } },
+          onHover: (evt, els) => { if (evt?.native?.target) evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+          onClick: (_evt, els) => {
+            if (!els.length) return;
+            const item = top10Cbm[els[0].index];
+            if (item) openLcDetailModal(`Detail LC ${item.siNumber}`, `${item.dateLabel} · CBM ${fmtDec(item.cbm, 2)}`, [item]);
+          },
+        },
+      });
+
+      const byBu = groupSum(rows, (r) => r.bu === 'TIDAK DIKETAHUI' ? 'Tidak diketahui' : r.bu, () => 1);
+      makeChart('ch-plan-bu', {
+        type: 'doughnut',
+        data: {
+          labels: byBu.map((x) => `${x[0]} (${fmtInt(x[1])})`),
+          datasets: [{ data: byBu.map((x) => x[1]), backgroundColor: ['#2563eb', '#f97316', '#059669', '#8b5cf6', '#dc2626', '#94a3b8'] }],
+        },
+      });
+
+      // Store Scope Toggle
+      document.querySelectorAll('#plan-store-scope-seg button').forEach((b) => {
+        b.onclick = () => {
+          state.planStoreOnlyST = b.dataset.stscope === 'st';
+          renderPlan(root);
+        };
+      });
+
+      // Chart: Top 10 Store CBM Terbesar
+      makeChart('ch-plan-top-store-cbm', {
+        type: 'bar',
+        data: {
+          labels: top10Stores.map((st) => st.name.length > 28 ? st.name.slice(0, 27) + '…' : st.name),
+          datasets: [{ label: 'Total CBM (LC)', data: top10Stores.map((st) => +st.totalCbm.toFixed(2)), backgroundColor: '#f97316', borderRadius: 4 }],
+        },
+        options: {
+          indexAxis: 'y',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                title: (items) => top10Stores[items[0].dataIndex]?.name || '',
+                afterLabel: (ctx) => {
+                  const st = top10Stores[ctx.dataIndex];
+                  return st ? `${fmtInt(st.lcCount)} LC · ${fmtInt(st.multiDays)} hari ≥ 2 armada · Maks ${st.maxPerDay}/hari` : '';
+                },
+              },
+            },
+          },
+          onHover: (evt, els) => { if (evt?.native?.target) evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+          onClick: (_evt, els) => {
+            if (!els.length) return;
+            const st = top10Stores[els[0].index];
+            if (st) openLcDetailModal(`Detail LC — ${st.name}`, `${fmtInt(st.lcCount)} LC · ${fmtInt(st.multiDays)} hari ≥ 2 armada · Total CBM ${fmtDec(st.totalCbm, 2)}`, st.items);
+          },
+        },
+      });
+
+      // Chart: Kejadian Store >= 2 Armada / Hari per Periode
+      makeChart('ch-plan-store-multi', {
+        type: 'bar',
+        data: {
+          labels: multiPeriodStats.map((m) => m.label),
+          datasets: [{ label: 'Kejadian Store ≥ 2 Armada/Hari', data: multiPeriodStats.map((m) => m.eventCount), backgroundColor: '#2563eb', borderRadius: 4 }],
+        },
+        options: {
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                afterLabel: (ctx) => {
+                  const mp = multiPeriodStats[ctx.dataIndex];
+                  return mp ? `${fmtInt(mp.storeSet.size)} store unik · ${fmtInt(mp.lcMap.size)} LC terlibat` : '';
+                },
+              },
+            },
+          },
+          onHover: (evt, els) => { if (evt?.native?.target) evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+          onClick: (_evt, els) => {
+            if (!els.length) return;
+            const mp = multiPeriodStats[els[0].index];
+            if (mp) openLcDetailModal(`Store ≥ 2 Armada/Hari — ${mp.label}`, `${fmtInt(mp.eventCount)} kejadian · ${fmtInt(mp.storeSet.size)} store · ${fmtInt(mp.lcMap.size)} LC`, Array.from(mp.lcMap.values()));
+          },
+        },
+      });
+
+      // Table: Rekap Store CBM Terbesar & Frekuensi
+      function drawStoreTable() {
+        const q = state.planStoreQ.trim().toLowerCase();
+        const filtered = q ? storeStats.filter((st) => st.name.toLowerCase().includes(q)) : storeStats;
+        const shown = filtered.slice(0, 25);
+        document.getElementById('tbl-plan-store-count').textContent = `Menampilkan ${fmtInt(shown.length)} dari ${fmtInt(filtered.length)} store · Klik baris untuk melihat detail LC`;
+        document.getElementById('tbl-plan-store-body').innerHTML = shown.length
+          ? shown.map((st, idx) => `<tr class="clickable-row" data-sidx="${idx}">
+              <td class="mono">${idx + 1}</td>
+              <td style="font-weight:600;color:var(--accent-blue);" title="${escHtml(st.name)}">${escHtml(st.name)}</td>
+              <td class="num orange" style="font-weight:700;">${fmtDec(st.totalCbm, 2)}</td>
+              <td class="num">${fmtInt(st.lcCount)}</td>
+              <td class="num">${fmtInt(st.activeDays)}</td>
+              <td class="num ${st.multiDays > 0 ? 'warn' : ''}" style="font-weight:600;">${fmtInt(st.multiDays)}</td>
+              <td class="num ${st.maxPerDay >= 2 ? 'orange' : ''}" style="font-weight:600;">${fmtInt(st.maxPerDay)}</td>
+              <td class="num">${fmtDec(st.avgPerDay, 2)}</td>
+              <td class="num">${fmtInt(st.totalOrder)}</td>
+              <td class="num">${fmtInt(st.totalCase)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="10" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada data store sesuai pencarian.</td></tr>';
+
+        document.querySelectorAll('#tbl-plan-store-body tr[data-sidx]').forEach((tr) => {
+          tr.onclick = () => {
+            const st = shown[Number(tr.dataset.sidx)];
+            if (st) openLcDetailModal(`Detail LC — ${st.name}`, `${fmtInt(st.lcCount)} LC · ${fmtInt(st.multiDays)} hari ≥ 2 armada · Total CBM ${fmtDec(st.totalCbm, 2)}`, st.items);
+          };
+        });
+        document.getElementById('btn-plan-store-export').onclick = () => {
+          exportToExcel(
+            filtered.map((st, idx) => ({
+              Rank: idx + 1,
+              'Nama Store (BB-BD)': st.name,
+              'Total CBM (LC)': +st.totalCbm.toFixed(2),
+              'Jumlah LC': st.lcCount,
+              'Hari Kirim Aktif': st.activeDays,
+              'Hari >= 2 Armada': st.multiDays,
+              'Maks Armada / Hari': st.maxPerDay,
+              'Avg Armada / Hari': +st.avgPerDay.toFixed(2),
+              'Total Order (S)': st.totalOrder,
+              'Total Case ID (W)': st.totalCase,
+            })),
+            'DCJ_Store_CBM_Terbesar',
+            'Store CBM'
+          );
+        };
+      }
+      drawStoreTable();
+      document.getElementById('tbl-plan-store-search').oninput = (e) => { state.planStoreQ = e.target.value; drawStoreTable(); };
+
+      // Table: Detail Store >= 2 Armada dalam 1 Hari
+      function drawMultiTable() {
+        const q = state.planMultiQ.trim().toLowerCase();
+        const filtered = q ? multiEvents.filter((ev) => `${ev.dateLabel} ${ev.store} ${ev.nopolList}`.toLowerCase().includes(q)) : multiEvents;
+        const shown = filtered.slice(0, 50);
+        document.getElementById('tbl-plan-multi-count').textContent = `Menampilkan ${fmtInt(shown.length)} dari ${fmtInt(filtered.length)} kejadian ≥ 2 armada/hari · Klik baris untuk detail armada & LC`;
+        document.getElementById('tbl-plan-multi-body').innerHTML = shown.length
+          ? shown.map((ev, idx) => `<tr class="clickable-row" data-midx="${idx}">
+              <td class="mono">${escHtml(ev.dateLabel)}</td>
+              <td style="font-weight:600;color:var(--accent-blue);" title="${escHtml(ev.store)}">${escHtml(ev.store)}</td>
+              <td class="num orange" style="font-weight:700;">${fmtInt(ev.lcCount)}</td>
+              <td class="mono" style="max-width:260px;overflow:hidden;text-overflow:ellipsis;" title="${escHtml(ev.nopolList)}">${escHtml(ev.nopolList)}</td>
+              <td class="num">${fmtDec(ev.cbm, 2)}</td>
+              <td class="num">${fmtInt(ev.ord)}</td>
+              <td class="num">${fmtInt(ev.cas)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="7" style="text-align:center;padding:18px;color:var(--text-muted);">Tidak ada store dengan ≥ 2 armada dalam 1 hari pada periode ini.</td></tr>';
+
+        document.querySelectorAll('#tbl-plan-multi-body tr[data-midx]').forEach((tr) => {
+          tr.onclick = () => {
+            const ev = shown[Number(tr.dataset.midx)];
+            if (ev) openLcDetailModal(`${ev.store} — ${ev.dateLabel}`, `${fmtInt(ev.lcCount)} armada / LC dikirim di hari yang sama`, ev.items);
+          };
+        });
+        document.getElementById('btn-plan-multi-export').onclick = () => {
+          exportToExcel(
+            filtered.map((ev) => ({
+              'Tanggal Kirim (Q)': ev.dateLabel,
+              'Nama Store (BB-BD)': ev.store,
+              'Jumlah Armada (LC)': ev.lcCount,
+              'Daftar No. Armada (E)': ev.nopolList,
+              'Total CBM (X)': +ev.cbm.toFixed(2),
+              'Total Order (S)': ev.ord,
+              'Total Case ID (W)': ev.cas,
+            })),
+            'DCJ_Store_Multi_Armada_Harian',
+            'Multi Armada'
+          );
+        };
+      }
+      drawMultiTable();
+      document.getElementById('tbl-plan-multi-search').oninput = (e) => { state.planMultiQ = e.target.value; drawMultiTable(); };
+
+      // Detail Table
+      const tState = state.tables.plan;
+      function drawTable() {
+        const q = tState.q.trim().toLowerCase();
+        const filtered = q
+          ? rows.filter((r) => `${r.siNumber} ${r.bu} ${r.nopol} ${r.type} ${r.jalur} ${r.tujuan1} ${r.tujuan2} ${r.tujuan3} ${r.keterangan} ${r.dateLabel}`.toLowerCase().includes(q))
+          : rows;
+        const dir = tState.sortDir === 'asc' ? 1 : -1;
+        const sk = tState.sortKey;
+        const sorted = [...filtered].sort((a,b) => {
+          const av = a[sk] ?? -1, bv = b[sk] ?? -1;
+          if (typeof av === 'number' && typeof bv === 'number') return (av - bv) * dir;
+          return String(av).localeCompare(String(bv), 'id') * dir;
+        });
+        const totalPages = Math.max(1, Math.ceil(sorted.length / tState.size));
+        if (tState.page > totalPages) tState.page = totalPages;
+        const slice = sorted.slice((tState.page - 1) * tState.size, tState.page * tState.size);
+
+        document.getElementById('tbl-plan-count').textContent = `Menampilkan ${fmtInt(filtered.length)} LC / SI unik`;
+        document.getElementById('tbl-plan-page').textContent = `Halaman ${tState.page} / ${totalPages}`;
+        document.getElementById('tbl-plan-prev').disabled = tState.page <= 1;
+        document.getElementById('tbl-plan-next').disabled = tState.page >= totalPages;
+        document.getElementById('tbl-plan-body').innerHTML = slice.length
+          ? slice.map((r) => `<tr>
+              <td class="mono">${escHtml(r.siNumber)}</td>
+              <td class="mono">${escHtml(r.dateLabel)}</td>
+              <td>${escHtml(r.bu === 'TIDAK DIKETAHUI' ? '—' : r.bu)}</td>
+              <td class="mono">${escHtml(r.nopol)}</td>
+              <td>${escHtml(r.type)}</td>
+              <td>${escHtml(r.jalur)}</td>
+              <td title="${escHtml(r.tujuan1 || '')}">${escHtml(r.tujuan1 || '—')}</td>
+              <td title="${escHtml(r.tujuan2 || '')}">${escHtml(r.tujuan2 || '—')}</td>
+              <td title="${escHtml(r.tujuan3 || '')}">${escHtml(r.tujuan3 || '—')}</td>
+              <td class="${r.keterangan.includes('MULTI') ? 'orange' : r.keterangan.includes('SINGLE') ? 'blue' : ''}" style="font-weight:600;">${escHtml(r.keterangan === 'TIDAK DIKETAHUI' ? '—' : r.keterangan)}</td>
+              <td class="num">${fmtInt(r.totalOrder)}</td>
+              <td class="num">${fmtInt(r.totalCase)}</td>
+              <td class="num">${fmtDec(r.cbm, 2)}</td>
+              <td class="num ${r.util === null ? '' : r.util > 90 ? 'ok' : r.util >= 70 ? 'warn' : 'bad'}">${fmtPct(r.util, 2)}</td>
+              <td class="mono">${escHtml(r.openRaw)}</td>
+              <td class="mono">${escHtml(r.closeRaw)}</td>
+              <td class="num ${r.durStatus === 'invalid' ? 'bad' : ''}">${r.durStatus === 'invalid' ? 'Data Salah' : fmtDuration(r.durMins)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="17" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada data sesuai filter.</td></tr>';
+
+        document.getElementById('btn-plan-export').onclick = () => {
+          exportToExcel(
+            sorted.map((r) => ({
+              'LC / SI (A)': r.siNumber,
+              'Tanggal Kirim (Q)': r.dateLabel,
+              'BU (BA)': r.bu === 'TIDAK DIKETAHUI' ? '' : r.bu,
+              'No. Armada (E)': r.nopol,
+              'Type Armada (F)': r.type,
+              'Jalur City (L)': r.jalur,
+              'Tujuan 1 (BB)': r.tujuan1 || '',
+              'Tujuan 2 (BC)': r.tujuan2 || '',
+              'Tujuan 3 (BD)': r.tujuan3 || '',
+              'Keterangan (BE)': r.keterangan === 'TIDAK DIKETAHUI' ? '' : r.keterangan,
+              'Total Order (S)': r.totalOrder,
+              'Total Case ID (W)': r.totalCase,
+              'CBM (X)': +r.cbm.toFixed(2),
+              'OLF % (O)': r.util !== null ? +r.util.toFixed(2) : '-',
+              'Open (AX)': r.openRaw,
+              'Close (AY)': r.closeRaw,
+              'Lama Loading (AY-AX)': r.durStatus === 'invalid' ? 'Data Salah' : fmtDuration(r.durMins),
+            })),
+            'DCJ_Plan_Kirim_Armada',
+            'Plan Kirim'
+          );
+        };
+      }
+      drawTable();
+      document.getElementById('tbl-plan-search').oninput = (e) => { tState.q = e.target.value; tState.page = 1; drawTable(); };
+      document.getElementById('tbl-plan-prev').onclick = () => { tState.page = Math.max(1, tState.page - 1); drawTable(); };
+      document.getElementById('tbl-plan-next').onclick = () => { tState.page++; drawTable(); };
+      document.querySelectorAll('#tbl-plan-head th').forEach((th) => {
+        th.onclick = () => {
+          const sk = th.dataset.sk;
+          if (tState.sortKey === sk) tState.sortDir = tState.sortDir === 'asc' ? 'desc' : 'asc';
+          else { tState.sortKey = sk; tState.sortDir = 'desc'; }
+          drawTable();
+        };
+      });
+    }
+
+    // ==================== VIEW E: SLA & OTIF ====================
+    function renderSla(root) {
+      const rows = getFilteredSla();
+      const s = summarizeSla(rows);
+      const tgt = state.slaTarget;
+      const scope = state.slaScope;
+      const activeSla = scope === 'dk' ? s.slaDk : scope === 'lk' ? s.slaLk : s.slaAll;
+      const activeOt = scope === 'dk' ? s.otDk : scope === 'lk' ? s.otLk : s.otAll;
+      const emptyCount = state.data.sla._emptyCount || 0;
+
+      root.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+          <div class="seg" id="sla-scope-seg">
+            <button data-sc="all" class="${scope==='all'?'active':''}">Gabungan (DK + LK)</button>
+            <button data-sc="dk" class="${scope==='dk'?'active':''}">Dalam Kota (DK)</button>
+            <button data-sc="lk" class="${scope==='lk'?'active':''}">Luar Kota (LK)</button>
+          </div>
+          <span style="font-size:12px;color:var(--text-muted);">${fmtInt(rows.length)} hari terisi · <strong>${fmtInt(emptyCount)}</strong> baris tanpa data tidak dihitung</span>
+        </div>
+
+        <div class="kpi-grid cols-5">
+          ${kpiHtml(`SLA % (${scope==='all'?'Gabungan':scope.toUpperCase()})`, fmtPct(activeSla.pct, 2), `${fmtInt(activeSla.hit)} / ${fmtInt(activeSla.total)}`, {
+            valCls: activeSla.pct === null ? '' : activeSla.pct >= tgt ? 'ok' : 'bad',
+            state: activeSla.pct === null ? null : { cls: activeSla.pct >= tgt ? 'ok' : 'bad', text: activeSla.pct >= tgt ? 'Tercapai' : 'Di bawah target' }
+          })}
+          ${kpiHtml('SLA DK %', fmtPct(s.slaDk.pct, 2), `${fmtInt(s.slaDk.hit)} / ${fmtInt(s.slaDk.total)}`, {
+            valCls: s.slaDk.pct === null ? '' : s.slaDk.pct >= tgt ? 'ok' : 'bad',
+            state: s.slaDk.pct === null ? null : { cls: s.slaDk.pct >= tgt ? 'ok' : 'bad', text: s.slaDk.pct >= tgt ? 'Tercapai' : 'Di bawah target' }
+          })}
+          ${kpiHtml('SLA LK %', fmtPct(s.slaLk.pct, 2), `${fmtInt(s.slaLk.hit)} / ${fmtInt(s.slaLk.total)}`, {
+            valCls: s.slaLk.pct === null ? '' : s.slaLk.pct >= tgt ? 'ok' : 'bad',
+            state: s.slaLk.pct === null ? null : { cls: s.slaLk.pct >= tgt ? 'ok' : 'bad', text: s.slaLk.pct >= tgt ? 'Tercapai' : 'Di bawah target' }
+          })}
+          ${kpiHtml(`OTIF % (${scope==='all'?'Gabungan':scope.toUpperCase()})`, fmtPct(activeOt.pct, 2), `DK ${fmtPct(s.otDk.pct)} · LK ${fmtPct(s.otLk.pct)}`, {
+            valCls: activeOt.pct === null ? '' : activeOt.pct >= tgt ? 'ok' : 'bad',
+            state: activeOt.pct === null ? null : { cls: activeOt.pct >= tgt ? 'ok' : 'bad', text: activeOt.pct >= tgt ? 'Tercapai' : 'Di bawah target' }
+          })}
+          ${kpiHtml('Jumlah Miss (OTIF)', fmtInt(activeOt.miss), `SLA Miss: ${fmtInt(activeSla.miss)}`, {
+            valCls: activeOt.miss > 0 ? 'bad' : 'ok',
+            state: { cls: activeOt.miss > 0 ? 'bad' : 'ok', text: activeOt.miss > 0 ? 'Ada gagal' : 'Nihil' }
+          })}
+        </div>
+
+        <div class="card">
+          <div class="card-head"><div><h3 class="card-title">Tren SLA % &amp; OTIF % dibanding Target (${tgt}%)</h3><p class="card-sub">Sheet SLA&amp;OTIF · URL encoded SLA%26OTIF · kolom TANGGAL</p></div></div>
+          <div class="chart-box tall"><canvas id="ch-sla-trend"></canvas></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Perbandingan Wilayah: DK vs LK</h3></div></div>
+            <div class="chart-box sm"><canvas id="ch-sla-region"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h3 class="card-title">Rekap Hit vs Miss</h3></div></div>
+            <table class="data-table">
+              <thead><tr><th>Segmen</th><th class="num">Hit</th><th class="num">Miss</th><th class="num">Total</th><th class="num">Capaian</th></tr></thead>
+              <tbody>
+                ${[
+                  { n: 'SLA Dalam Kota (DK)', b: s.slaDk },
+                  { n: 'SLA Luar Kota (LK)', b: s.slaLk },
+                  { n: 'OTIF Dalam Kota (DK)', b: s.otDk },
+                  { n: 'OTIF Luar Kota (LK)', b: s.otLk },
+                ].map((x) => `<tr>
+                  <td>${x.n}</td>
+                  <td class="num">${fmtInt(x.b.hit)}</td>
+                  <td class="num bad">${fmtInt(x.b.miss)}</td>
+                  <td class="num">${fmtInt(x.b.total)}</td>
+                  <td class="num ${x.b.pct !== null && x.b.pct >= tgt ? 'ok' : 'bad'}">${fmtPct(x.b.pct, 2)}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div><h3 class="card-title">Tabel Tanggal Gagal / Di Bawah Target (${tgt}%)</h3><p class="card-sub" id="tbl-sla-count"></p></div>
+            <div class="table-tools">
+              <div class="seg" id="sla-miss-seg">
+                <button data-sm="1" class="${state.slaOnlyMiss?'active':''}">Di Bawah Target</button>
+                <button data-sm="0" class="${!state.slaOnlyMiss?'active':''}">Semua Hari</button>
+              </div>
+              <input class="search-input" id="tbl-sla-search" type="search" placeholder="Cari tanggal/bulan..." value="${escHtml(state.tables.sla.q)}" />
+              <button class="btn-icon success" id="btn-sla-export">Export Excel</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr>
+                <th>TANGGAL</th><th class="num">SLA DK Hit</th><th class="num">SLA DK Miss</th><th class="num">%SLA DK</th>
+                <th class="num">SLA LK Hit</th><th class="num">SLA LK Miss</th><th class="num">%SLA LK</th>
+                <th class="num">%OTIF DK</th><th class="num">OTIF DK Miss</th><th class="num">%OTIF LK</th><th class="num">OTIF LK Miss</th>
+              </tr></thead>
+              <tbody id="tbl-sla-body"></tbody>
+            </table>
+          </div>
+          <div class="pager">
+            <span id="tbl-sla-page"></span>
+            <div class="pager-btns">
+              <button class="btn-icon" id="tbl-sla-prev">Prev</button>
+              <button class="btn-icon" id="tbl-sla-next">Next</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.querySelectorAll('#sla-scope-seg button').forEach((b) => {
+        b.onclick = () => { state.slaScope = b.dataset.sc; renderSla(root); };
+      });
+      document.querySelectorAll('#sla-miss-seg button').forEach((b) => {
+        b.onclick = () => { state.slaOnlyMiss = b.dataset.sm === '1'; state.tables.sla.page = 1; renderSla(root); };
+      });
+
+      // Trend bucketed by Day / Monday-Sunday Week / Month
+      const m = new Map();
+      for (const r of rows) {
+        if (!r.date) continue;
+        const b = bucketOf(r.date, state.granularity);
+        if (!m.has(b.key)) m.set(b.key, { label: b.label, sDkH:0,sDkM:0,sLkH:0,sLkM:0,oDkH:0,oDkM:0,oLkH:0,oLkM:0 });
+        const x = m.get(b.key);
+        x.sDkH += r.slaDkHit; x.sDkM += r.slaDkMiss;
+        x.sLkH += r.slaLkHit; x.sLkM += r.slaLkMiss;
+        x.oDkH += r.otDkHit; x.oDkM += r.otDkMiss;
+        x.oLkH += r.otLkHit; x.oLkM += r.otLkMiss;
+      }
+      const keys = Array.from(m.keys()).sort();
+      const pv = (h, ms) => h+ms > 0 ? +(h/(h+ms)*100).toFixed(2) : null;
+      makeChart('ch-sla-trend', {
+        type: 'line',
+        data: {
+          labels: keys.map((k) => m.get(k).label),
+          datasets: [
+            { label: 'Target ' + tgt + '%', data: keys.map(() => tgt), borderColor: '#dc2626', borderDash: [6,4], borderWidth: 1.8, pointRadius: 0 },
+            { label: 'SLA DK %', data: keys.map((k) => pv(m.get(k).sDkH, m.get(k).sDkM)), borderColor: '#2563eb', tension: 0.2, borderWidth: 2 },
+            { label: 'SLA LK %', data: keys.map((k) => pv(m.get(k).sLkH, m.get(k).sLkM)), borderColor: '#0ea5e9', tension: 0.2, borderWidth: 2 },
+            { label: 'OTIF DK %', data: keys.map((k) => pv(m.get(k).oDkH, m.get(k).oDkM)), borderColor: '#059669', tension: 0.2, borderWidth: 2 },
+            { label: 'OTIF LK %', data: keys.map((k) => pv(m.get(k).oLkH, m.get(k).oLkM)), borderColor: '#f97316', tension: 0.2, borderWidth: 2 },
+          ],
+        },
+        options: { scales: { y: { min: 0, max: 100, ticks: { color: themeColors().muted, callback: (v) => v + '%' }, grid: { color: themeColors().grid } } } },
+      });
+
+      makeChart('ch-sla-region', {
+        type: 'bar',
+        data: {
+          labels: ['Dalam Kota (DK)', 'Luar Kota (LK)'],
+          datasets: [
+            { label: 'SLA %', data: [+(s.slaDk.pct ?? 0).toFixed(2), +(s.slaLk.pct ?? 0).toFixed(2)], backgroundColor: '#2563eb', borderRadius: 5 },
+            { label: 'OTIF %', data: [+(s.otDk.pct ?? 0).toFixed(2), +(s.otLk.pct ?? 0).toFixed(2)], backgroundColor: '#f97316', borderRadius: 5 },
+          ],
+        },
+        options: { scales: { y: { min: 0, max: 100, ticks: { color: themeColors().muted, callback: (v) => v + '%' }, grid: { color: themeColors().grid } } } },
+      });
+
+      const tState = state.tables.sla;
+      function drawTable() {
+        const q = tState.q.trim().toLowerCase();
+        const filtered = rows
+          .filter((r) => !state.slaOnlyMiss || [r.slaDkPct, r.slaLkPct, r.otDkPct, r.otLkPct].some((v) => v !== null && v < tgt))
+          .filter((r) => !q || r.dateLabel.toLowerCase().includes(q))
+          .sort((a,b) => b.dateMs - a.dateMs);
+        const totalPages = Math.max(1, Math.ceil(filtered.length / tState.size));
+        if (tState.page > totalPages) tState.page = totalPages;
+        const slice = filtered.slice((tState.page - 1) * tState.size, tState.page * tState.size);
+
+        document.getElementById('tbl-sla-count').textContent = `Menampilkan ${fmtInt(filtered.length)} hari`;
+        document.getElementById('tbl-sla-page').textContent = `Halaman ${tState.page} / ${totalPages}`;
+        document.getElementById('tbl-sla-prev').disabled = tState.page <= 1;
+        document.getElementById('tbl-sla-next').disabled = tState.page >= totalPages;
+        const pc = (v) => v === null ? '' : v >= tgt ? 'ok' : 'bad';
+        document.getElementById('tbl-sla-body').innerHTML = slice.length
+          ? slice.map((r) => `<tr>
+              <td class="mono">${escHtml(r.dateLabel)}</td>
+              <td class="num">${fmtInt(r.slaDkHit)}</td><td class="num bad">${fmtInt(r.slaDkMiss)}</td><td class="num ${pc(r.slaDkPct)}">${fmtPct(r.slaDkPct,2)}</td>
+              <td class="num">${fmtInt(r.slaLkHit)}</td><td class="num bad">${fmtInt(r.slaLkMiss)}</td><td class="num ${pc(r.slaLkPct)}">${fmtPct(r.slaLkPct,2)}</td>
+              <td class="num ${pc(r.otDkPct)}">${fmtPct(r.otDkPct,2)}</td><td class="num bad">${fmtInt(r.otDkMiss)}</td>
+              <td class="num ${pc(r.otLkPct)}">${fmtPct(r.otLkPct,2)}</td><td class="num bad">${fmtInt(r.otLkMiss)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="11" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ada data sesuai filter.</td></tr>';
+
+        document.getElementById('btn-sla-export').onclick = () => {
+          exportToExcel(
+            filtered.map((r) => ({
+              TANGGAL: r.dateLabel,
+              'SLA DK HIT': r.slaDkHit, 'SLA DK MISS': r.slaDkMiss, '%SLA DK': r.slaDkPct,
+              'SLA LK HIT': r.slaLkHit, 'SLA LK MISS': r.slaLkMiss, '%SLA LK': r.slaLkPct,
+              'OTIF DK HIT': r.otDkHit, 'OTIF DK MISS': r.otDkMiss, '%OTIF DK': r.otDkPct,
+              'OTIF LK HIT': r.otLkHit, 'OTIF LK MISS': r.otLkMiss, '%OTIF LK': r.otLkPct,
+              Target: tgt,
+            })),
+            'DCJ_SLA_OTIF_Gagal',
+            'SLA OTIF'
+          );
+        };
+      }
+      drawTable();
+      document.getElementById('tbl-sla-search').oninput = (e) => { tState.q = e.target.value; tState.page = 1; drawTable(); };
+      document.getElementById('tbl-sla-prev').onclick = () => { tState.page = Math.max(1, tState.page - 1); drawTable(); };
+      document.getElementById('tbl-sla-next').onclick = () => { tState.page++; drawTable(); };
+    }
+
+    // ==================== RENDER DISPATCH ====================
+    function renderCurrentView() {
+      destroyCharts();
+      syncFilterVisibility();
+      const root = document.getElementById('view-root');
+      const titles = {
+        ringkasan: 'Ringkasan — DC Jababeka',
+        masuk: 'Demand Order Masuk (List Detail)',
+        keluar: 'Demand Order Keluar (Shipped)',
+        plan: 'Plan Kirim & Armada',
+        sla: 'SLA & OTIF',
+      };
+      document.getElementById('topbar-title').textContent = titles[state.menu] || 'Dashboard';
+
+      if (state.loading) {
+        root.innerHTML = renderSkeleton();
+        return;
+      }
+      if (state.menu === 'ringkasan') renderRingkasan(root);
+      else if (state.menu === 'masuk') renderOrderPage(root, 'masuk');
+      else if (state.menu === 'keluar') renderOrderPage(root, 'keluar');
+      else if (state.menu === 'plan') renderPlan(root);
+      else if (state.menu === 'sla') renderSla(root);
+    }
+
+    // ==================== EVENTS & BOOT ====================
+    function applyTheme(dark) {
+      document.documentElement.classList.toggle('dark', dark);
+      document.getElementById('theme-label').textContent = dark ? 'Mode Terang' : 'Mode Gelap';
+      writeLS(LS.theme, dark);
+    }
+
+    function enterDashboard() {
+      const splash = document.getElementById('azko-splash');
+      splash.classList.add('entering');
+      setTimeout(() => {
+        splash.classList.add('gone');
+      }, 650);
+    }
+
+    function showSplash() {
+      const splash = document.getElementById('azko-splash');
+      splash.classList.remove('gone', 'entering');
+    }
+
+    applyTheme(readLS(LS.theme, false));
+    document.getElementById('inp-sla-target').value = state.slaTarget;
+
+    // Immediately load all 4 Google Sheets in the background while the glowing az•ko splash plays
+    refreshAll();
+    if (state.refreshTimer) clearInterval(state.refreshTimer);
+    state.refreshTimer = setInterval(refreshAll, 5 * 60 * 1000);
+
+    document.getElementById('btn-enter-dashboard').addEventListener('click', enterDashboard);
+    document.getElementById('btn-show-splash').addEventListener('click', showSplash);
+
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.menu = btn.dataset.menu;
+        document.getElementById('sidebar').classList.remove('open');
+        document.getElementById('sidebar-backdrop').classList.remove('show');
+        renderCurrentView();
+      };
+    });
+
+    document.getElementById('btn-mobile-menu').onclick = () => {
+      document.getElementById('sidebar').classList.add('open');
+      document.getElementById('sidebar-backdrop').classList.add('show');
+    };
+    document.getElementById('sidebar-backdrop').onclick = () => {
+      document.getElementById('sidebar').classList.remove('open');
+      document.getElementById('sidebar-backdrop').classList.remove('show');
+    };
+
+    document.getElementById('btn-theme').onclick = () => {
+      applyTheme(!document.documentElement.classList.contains('dark'));
+      if (!state.loading) renderCurrentView();
+    };
+    document.getElementById('btn-refresh').onclick = refreshAll;
+    document.getElementById('lc-modal-close').onclick = closeLcDetailModal;
+    document.getElementById('lc-detail-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'lc-detail-modal') closeLcDetailModal();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLcDetailModal();
+    });
+
+    // Bind filter controls
+    const filterBindings = [
+      ['f-date-from', 'dateFrom'], ['f-date-to', 'dateTo'], ['f-week', 'week'],
+      ['f-dc', 'dc'], ['f-wilayah', 'wilayah'], ['f-cover', 'cover'],
+      ['f-area', 'area'], ['f-type-order', 'typeOrder'], ['f-owner', 'owner'],
+      ['f-carrier', 'carrier'], ['f-fleet-type', 'fleetType'], ['f-jalur', 'jalur'],
+      ['f-ship-type', 'shipType'], ['f-shippingline', 'shippingLine'], ['f-si-status', 'siStatus'],
+      ['f-keterangan', 'keterangan'], ['f-bu', 'bu'],
+    ];
+    filterBindings.forEach(([elId, key]) => {
+      document.getElementById(elId).addEventListener('change', (e) => {
+        state.filters[key] = e.target.value;
+        Object.values(state.tables).forEach((t) => { t.page = 1; });
+        renderCurrentView();
+      });
+    });
+
+    document.getElementById('btn-reset-filters').onclick = () => {
+      filterBindings.forEach(([elId, key]) => {
+        state.filters[key] = '';
+        document.getElementById(elId).value = '';
+      });
+      Object.values(state.tables).forEach((t) => { t.page = 1; t.q = ''; });
+      renderCurrentView();
+    };
+
+    document.querySelectorAll('#granularity-seg button').forEach((btn) => {
+      btn.onclick = () => {
+        state.granularity = btn.dataset.gran;
+        syncGranularityButtons();
+        renderCurrentView();
+      };
+    });
+
+    document.getElementById('inp-sla-target').addEventListener('change', (e) => {
+      const v = Number(e.target.value);
+      if (Number.isFinite(v) && v >= 1 && v <= 100) {
+        state.slaTarget = v;
+        writeLS(LS.slaTarget, v);
+        renderCurrentView();
+      }
+    });
+
+  })();
+  </script>
+</body>
+</html>
 
